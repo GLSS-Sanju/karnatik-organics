@@ -1,0 +1,33 @@
+"""Main API v1 router aggregating public, customer, and isolated admin routes."""
+
+from fastapi import APIRouter
+
+from app.api.v1 import account, auth, cart, orders, products, public
+from app.api.v1.admin import (
+    auth as admin_auth,
+    customers as admin_customers,
+    dashboard as admin_dashboard,
+    inventory as admin_inventory,
+    orders as admin_orders,
+    products as admin_products,
+    reports as admin_reports,
+    settings as admin_settings,
+)
+
+api_router = APIRouter(prefix="/api/v1")
+
+api_router.include_router(public.router)
+api_router.include_router(auth.router)
+api_router.include_router(products.router)
+api_router.include_router(account.router)
+api_router.include_router(cart.router)
+api_router.include_router(orders.router)
+
+api_router.include_router(admin_auth.router)
+api_router.include_router(admin_dashboard.router)
+api_router.include_router(admin_customers.router)
+api_router.include_router(admin_products.router)
+api_router.include_router(admin_inventory.router)
+api_router.include_router(admin_orders.router)
+api_router.include_router(admin_reports.router)
+api_router.include_router(admin_settings.router)

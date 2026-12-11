@@ -1,0 +1,261 @@
+"""FastAPI dependencies for authentication, CSRF verification, RBAC, and audit logging."""
+
+from dataclasses import dataclass
+import ipaddress
+from typing import Any, Callable, Dict, Optional, Set
+from urllib.parse import urlparse
+
+from fastapi import Cookie, Depends, Header, HTTPException, Request, Response, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload
+
+from app.core.config import get_settings
+from app.core.database import get_db, utcnow
+from app.core.rate_limit import get_client_ip
+from app.core.security import (
+    ADMIN_SESSION_COOKIE,
+    CSRF_COOKIE,
+    CUSTOMER_SESSION_COOKIE,
+    constant_time_equals,
+    generate_opaque_token,
+    hash_token,
+)
+from app.models.operations import AuditLog
+from app.models.user import AdminUser, Role, RolePermission, User, UserSession
+
+
+@dataclass
+class AdminPrincipal:
+    """Authenticated administrator context with resolved RBAC permissions."""
+
+    user: User
+    admin_user: AdminUser
+    role_name: str
+    permissions: Set[str]
+    session: UserSession
+
+
+def set_session_cookie(
+    response: Response,
+    cookie_name: str,
+    raw_token: str,
+    max_age_seconds: int,
+    same_site: str = "lax",
+) -> None:
+    """Issue a hardened HttpOnly session cookie."""
+    settings = get_settings()
+    response.set_cookie(
+        key=cookie_name,
+        value=raw_token,
+        max_age=max_age_seconds,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite=same_site,
+        path="/",
+    )
+
+
+def issue_csrf_cookie(response: Response, token: Optional[str] = None) -> str:
+    """Issue or refresh the double-submit CSRF cookie readable by same-origin JS."""
+    settings = get_settings()
+    csrf_value = token or generate_opaque_token(24)
+    response.set_cookie(
+        key=CSRF_COOKIE,
+        value=csrf_value,
+        max_age=7 * 24 * 3600,
+        httponly=False,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+    return csrf_value
+
+
+def clear_auth_cookies(response: Response, cookie_name: str) -> None:
+    """Delete an authentication session cookie cleanly."""
+    settings = get_settings()
+    response.delete_cookie(
+        key=cookie_name,
+        path="/",
+        secure=settings.cookie_secure,
+        httponly=True,
+    )
+
+
+def _is_trusted_origin(origin_header: str) -> bool:
+    settings = get_settings()
+    parsed = urlparse(origin_header)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return False
+    origin_norm = f"{parsed.scheme}://{parsed.netloc}".lower()
+    allowed = {o.lower() for o in settings.cors_origins_list}
+    allowed.add(settings.public_base_url.rstrip("/").lower())
+    if origin_norm in allowed:
+        return True
+    if not settings.is_production:
+        host = (parsed.hostname or "").lower()
+        if host in {"localhost", "testserver"}:
+            return True
+        try:
+            ip = ipaddress.ip_address(host)
+            if not ip.is_link_local and (ip.is_loopback or ip.is_private):
+                return True
+        except ValueError:
+            pass
+    return False
+
+
+def require_csrf(
+    request: Request,
+    csrf_cookie: Optional[str] = Cookie(default=None, alias=CSRF_COOKIE),
+    x_csrf_token: Optional[str] = Header(default=None, alias="X-CSRF-Token"),
+) -> None:
+    """Enforce double-submit CSRF validation and Origin checking on state-changing requests."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return
+
+    origin = request.headers.get("origin") or request.headers.get("referer")
+    if origin and not _is_trusted_origin(origin):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Untrusted request origin.",
+        )
+
+    if not csrf_cookie or not x_csrf_token or not constant_time_equals(csrf_cookie, x_csrf_token):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="CSRF verification failed. Refresh the page and retry.",
+        )
+
+
+def _resolve_active_session(
+    db: Session, raw_token: Optional[str], expected_scope: str
+) -> Optional[UserSession]:
+    if not raw_token:
+        return None
+    digest = hash_token(raw_token)
+    stmt = (
+        select(UserSession)
+        .options(joinedload(UserSession.user))
+        .where(
+            UserSession.token_hash == digest,
+            UserSession.session_scope == expected_scope,
+            UserSession.revoked_at.is_(None),
+        )
+    )
+    session = db.execute(stmt).scalar_one_or_none()
+    if not session:
+        return None
+    now = utcnow()
+    expires_at = session.expires_at
+    if expires_at.tzinfo is None:
+        from datetime import timezone
+
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at <= now:
+        return None
+    if not session.user or not session.user.is_active:
+        return None
+    return session
+
+
+def get_current_customer(
+    db: Session = Depends(get_db),
+    raw_token: Optional[str] = Cookie(default=None, alias=CUSTOMER_SESSION_COOKIE),
+) -> User:
+    """Authenticate active customer from HttpOnly customer session cookie."""
+    session = _resolve_active_session(db, raw_token, "customer")
+    if not session or session.user.user_type != "customer":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Customer authentication required.",
+        )
+    return session.user
+
+
+def get_optional_customer(
+    db: Session = Depends(get_db),
+    raw_token: Optional[str] = Cookie(default=None, alias=CUSTOMER_SESSION_COOKIE),
+) -> Optional[User]:
+    """Return customer user if authenticated, otherwise None."""
+    session = _resolve_active_session(db, raw_token, "customer")
+    if not session or session.user.user_type != "customer":
+        return None
+    return session.user
+
+
+def get_current_admin(
+    db: Session = Depends(get_db),
+    raw_token: Optional[str] = Cookie(default=None, alias=ADMIN_SESSION_COOKIE),
+) -> AdminPrincipal:
+    """Authenticate administrator or staff account from isolated admin cookie."""
+    session = _resolve_active_session(db, raw_token, "admin")
+    if not session or session.user.user_type != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Administrator authentication required.",
+        )
+
+    admin_stmt = (
+        select(AdminUser)
+        .options(
+            joinedload(AdminUser.role)
+            .joinedload(Role.role_permissions)
+            .joinedload(RolePermission.permission)
+        )
+        .where(AdminUser.user_id == session.user.id)
+    )
+    admin_user = db.execute(admin_stmt).unique().scalar_one_or_none()
+    if not admin_user or not admin_user.role:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator profile is missing or disabled.",
+        )
+
+    perms = {rp.permission.code for rp in admin_user.role.role_permissions}
+    return AdminPrincipal(
+        user=session.user,
+        admin_user=admin_user,
+        role_name=admin_user.role.name,
+        permissions=perms,
+        session=session,
+    )
+
+
+def require_permission(permission_code: str) -> Callable[[AdminPrincipal], AdminPrincipal]:
+    """Build FastAPI dependency enforcing specific RBAC permission."""
+
+    def _checker(principal: AdminPrincipal = Depends(get_current_admin)) -> AdminPrincipal:
+        if permission_code not in principal.permissions:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to perform this action.",
+            )
+        return principal
+
+    return _checker
+
+
+def write_audit_log(
+    db: Session,
+    *,
+    action: str,
+    resource_type: str,
+    resource_id: Optional[str] = None,
+    actor_user_id: Any = None,
+    actor_role: Optional[str] = None,
+    details: Optional[Dict[str, Any]] = None,
+    request: Optional[Request] = None,
+) -> None:
+    """Append an immutable audit log entry inside the current DB session."""
+    ip_address = get_client_ip(request) if request else None
+    entry = AuditLog(
+        actor_user_id=actor_user_id,
+        actor_role=actor_role,
+        action=action,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        details=details,
+        ip_address=ip_address,
+    )
+    db.add(entry)

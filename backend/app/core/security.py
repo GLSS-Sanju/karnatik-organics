@@ -1,0 +1,165 @@
+"""Cryptographic password hashing, token helpers, CSRF validation, and TOTP MFA."""
+
+import base64
+import hashlib
+import hmac
+import re
+import secrets
+from typing import Optional
+
+import pyotp
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerifyMismatchError
+from cryptography.fernet import Fernet, InvalidToken
+
+from app.core.config import get_settings
+
+CUSTOMER_SESSION_COOKIE = "ko_customer_session"
+ADMIN_SESSION_COOKIE = "ko_admin_session"
+CSRF_COOKIE = "ko_csrf_token"
+
+_PASSWORD_HASHER = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_SIMPLE_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+_COMMON_PASSWORDS = {
+    "password123",
+    "password@123",
+    "1234567890",
+    "qwerty12345",
+    "admin12345",
+    "karnatik123",
+    "welcome@123",
+}
+
+
+def hash_password(password: str) -> str:
+    """Hash a plain-text password using Argon2id."""
+    return _PASSWORD_HASHER.hash(password)
+
+
+def verify_password(password: str, password_hash: str) -> bool:
+    """Verify a password against its stored Argon2id hash in constant time."""
+    if not password or not password_hash:
+        return False
+    try:
+        return _PASSWORD_HASHER.verify(password_hash, password)
+    except (VerifyMismatchError, InvalidHashError):
+        return False
+
+
+def validate_password_strength(password: str, email: Optional[str] = None) -> Optional[str]:
+    """Enforce strong password complexity; return error string or None if valid."""
+    if len(password) < 10:
+        return "Password must be at least 10 characters long."
+    if len(password) > 128:
+        return "Password must not exceed 128 characters."
+    if not re.search(r"[A-Z]", password):
+        return "Password must include at least one uppercase letter."
+    if not re.search(r"[a-z]", password):
+        return "Password must include at least one lowercase letter."
+    if not re.search(r"\d", password):
+        return "Password must include at least one digit."
+    if not re.search(r"[^A-Za-z0-9]", password):
+        return "Password must include at least one special character."
+    lowered = password.lower()
+    if lowered in _COMMON_PASSWORDS:
+        return "Choose a less predictable password."
+    if email and "@" in email:
+        local_part = email.split("@", 1)[0].strip().lower()
+        if len(local_part) >= 3 and local_part in lowered:
+            return "Password must not contain your email username."
+    return None
+
+
+def generate_opaque_token(nbytes: int = 32) -> str:
+    """Generate a URL-safe cryptographically random token."""
+    return secrets.token_urlsafe(nbytes)
+
+
+def hash_token(token: str) -> str:
+    """Return lowercase SHA-256 hex digest for DB token storage."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def constant_time_equals(a: str, b: str) -> bool:
+    """Compare two strings without timing leaks."""
+    if not a or not b:
+        return False
+    return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
+
+
+def _get_fernet() -> Fernet:
+    settings = get_settings()
+    digest = hashlib.sha256(settings.secret_key.encode("utf-8")).digest()
+    return Fernet(base64.urlsafe_b64encode(digest))
+
+
+def encrypt_secret(plaintext: str) -> str:
+    """Encrypt server-side MFA secret for DB persistence."""
+    return _get_fernet().encrypt(plaintext.encode("utf-8")).decode("utf-8")
+
+
+def decrypt_secret(ciphertext: str) -> Optional[str]:
+    """Decrypt server-side MFA secret safely."""
+    try:
+        return _get_fernet().decrypt(ciphertext.encode("utf-8")).decode("utf-8")
+    except InvalidToken:
+        return None
+
+
+def generate_totp_secret() -> str:
+    """Create a new Base32 TOTP secret."""
+    return pyotp.random_base32()
+
+
+def build_totp_uri(secret: str, email: str, issuer: str = "Karnatik Organics Admin") -> str:
+    """Build otpauth URI for authenticator apps."""
+    return pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name=issuer)
+
+
+def verify_totp_code(encrypted_secret: Optional[str], code: Optional[str]) -> bool:
+    """Verify a 6-digit TOTP code against encrypted DB secret."""
+    if not encrypted_secret or not code:
+        return False
+    secret = decrypt_secret(encrypted_secret)
+    if not secret:
+        return False
+    cleaned = re.sub(r"\s+", "", code)
+    if not cleaned.isdigit() or len(cleaned) != 6:
+        return False
+    return pyotp.TOTP(secret).verify(cleaned, valid_window=1)
+
+
+def sanitize_text(value: str) -> str:
+    """Strip HTML tags and dangerous control characters from user text."""
+    stripped = _HTML_TAG_RE.sub("", value)
+    stripped = _CONTROL_CHAR_RE.sub("", stripped)
+    return stripped.strip()
+
+
+def sanitize_csv_cell(value: object) -> str:
+    """Neutralize spreadsheet formula injection in CSV/Excel string cells."""
+    text = "" if value is None else str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
+def normalize_email_address(value: str, *, allow_local: bool = False) -> str:
+    """Validate and lowercase an email address, optionally permitting .local LAN domains."""
+    from email_validator import EmailNotValidError, validate_email
+
+    cleaned = value.strip().lower()
+    if len(cleaned) > 254:
+        raise ValueError("Email address is too long.")
+    if allow_local and cleaned.endswith(".local"):
+        if not _SIMPLE_EMAIL_RE.match(cleaned):
+            raise ValueError("Enter a valid email address.")
+        return cleaned
+    try:
+        info = validate_email(cleaned, test_environment=True, check_deliverability=False)
+        return info.normalized.lower()
+    except EmailNotValidError as exc:
+        raise ValueError(str(exc)) from exc
