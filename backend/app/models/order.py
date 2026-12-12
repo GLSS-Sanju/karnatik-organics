@@ -20,6 +20,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.crypto_types import ProtectedJSON, ProtectedText
 from app.core.database import Base, utcnow
 
 try:
@@ -40,11 +41,11 @@ class Address(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    recipient_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    mobile_number: Mapped[str] = mapped_column(String(20), nullable=False)
-    address_line1: Mapped[str] = mapped_column(String(255), nullable=False)
-    address_line2: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    landmark: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
+    recipient_name: Mapped[str] = mapped_column(ProtectedText, nullable=False)
+    mobile_number: Mapped[str] = mapped_column(ProtectedText, nullable=False)
+    address_line1: Mapped[str] = mapped_column(ProtectedText, nullable=False)
+    address_line2: Mapped[Optional[str]] = mapped_column(ProtectedText, nullable=True)
+    landmark: Mapped[Optional[str]] = mapped_column(ProtectedText, nullable=True)
     city: Mapped[str] = mapped_column(String(100), nullable=False)
     state: Mapped[str] = mapped_column(String(100), nullable=False, default="Karnataka")
     postal_code: Mapped[str] = mapped_column(String(10), nullable=False)
@@ -130,10 +131,10 @@ class Order(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
-    customer_name_snapshot: Mapped[str] = mapped_column(String(120), nullable=False)
-    customer_email_snapshot: Mapped[str] = mapped_column(String(255), nullable=False)
-    customer_mobile_snapshot: Mapped[str] = mapped_column(String(20), nullable=False)
-    shipping_address_snapshot: Mapped[Dict[str, Any]] = mapped_column(JSONType, nullable=False)
+    customer_name_snapshot: Mapped[str] = mapped_column(ProtectedText, nullable=False)
+    customer_email_snapshot: Mapped[str] = mapped_column(ProtectedText, nullable=False)
+    customer_mobile_snapshot: Mapped[str] = mapped_column(ProtectedText, nullable=False)
+    shipping_address_snapshot: Mapped[Dict[str, Any]] = mapped_column(ProtectedJSON, nullable=False)
     subtotal_inr: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     shipping_charge_inr: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     total_inr: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)

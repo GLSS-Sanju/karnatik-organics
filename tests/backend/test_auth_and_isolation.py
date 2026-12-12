@@ -3,10 +3,10 @@
 from datetime import timedelta
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.core.database import get_session_factory, utcnow
-from app.core.security import generate_opaque_token, hash_token, verify_password
+from app.core.security import decrypt_pii, generate_opaque_token, hash_lookup_key, hash_token, verify_password
 from app.models.user import PasswordResetToken, User
 from app.seed import INITIAL_PRODUCTS
 
@@ -37,12 +37,45 @@ def test_customer_registration_duplicate_prevention_and_argon2_hashing(client: T
     dup = _register_customer(client, "asha@example.com")
     assert dup.status_code == 409
 
-    # Verify Argon2id hash stored in DB (never plaintext)
+    # Verify Argon2id password hash + HMAC-SHA256 email_hash + Fernet PII protection in raw DB
     db = get_session_factory()()
     try:
-        user = db.execute(select(User).where(User.email == "asha@example.com")).scalar_one()
+        cust_hash = hash_lookup_key("asha@example.com", purpose="email")
+        user = db.execute(select(User).where(User.email_hash == cust_hash)).scalar_one()
         assert user.password_hash.startswith("$argon2id$")
         assert verify_password("StrongUser@2026", user.password_hash)
+
+        raw_user = db.execute(
+            text("SELECT email, email_hash, password_hash FROM users WHERE id = :uid"),
+            {"uid": str(user.id).replace("-", "") if len(str(user.id)) == 36 and db.bind.dialect.name == "sqlite" else user.id},
+        ).first()
+        assert raw_user is not None
+        raw_email, raw_email_hash, raw_pw = raw_user
+        assert raw_email.startswith("enc:v1:")
+        assert "asha@example.com" not in raw_email
+        assert raw_email_hash == cust_hash and len(raw_email_hash) == 64
+        assert raw_pw.startswith("$argon2id$")
+
+        raw_profile = db.execute(
+            text("SELECT full_name, mobile_number, mobile_hash FROM customer_profiles WHERE user_id = :uid"),
+            {"uid": str(user.id).replace("-", "") if db.bind.dialect.name == "sqlite" else user.id},
+        ).first()
+        assert raw_profile is not None
+        raw_name, raw_mobile, raw_mobile_hash = raw_profile
+        assert raw_name.startswith("enc:v1:") and "Asha Rao" not in raw_name
+        assert raw_mobile.startswith("enc:v1:") and "9876543210" not in raw_mobile
+        assert raw_mobile_hash == hash_lookup_key("9876543210", purpose="mobile")
+
+        # Admin credentials also stored as HMAC-SHA256 email_hash + Fernet email + Argon2id password_hash
+        admin_hash = hash_lookup_key("owner@karnatik.test", purpose="email")
+        raw_admin = db.execute(
+            text("SELECT email, email_hash, password_hash FROM users WHERE email_hash = :eh"),
+            {"eh": admin_hash},
+        ).first()
+        assert raw_admin is not None
+        assert raw_admin[0].startswith("enc:v1:") and "owner@karnatik.test" not in raw_admin[0]
+        assert raw_admin[2].startswith("$argon2id$")
+        assert decrypt_pii("legacy@example.com") == "legacy@example.com"
     finally:
         db.close()
 
@@ -130,7 +163,9 @@ def test_password_reset_single_use_and_non_enumerating(client: TestClient):
     raw_token = generate_opaque_token(32)
     db = get_session_factory()()
     try:
-        user = db.execute(select(User).where(User.email == "resetme@example.com")).scalar_one()
+        user = db.execute(
+            select(User).where(User.email_hash == hash_lookup_key("resetme@example.com", purpose="email"))
+        ).scalar_one()
         db.add(
             PasswordResetToken(
                 user_id=user.id,
@@ -175,7 +210,9 @@ def test_password_reset_single_use_and_non_enumerating(client: TestClient):
     expired_raw = generate_opaque_token(32)
     db = get_session_factory()()
     try:
-        user = db.execute(select(User).where(User.email == "resetme@example.com")).scalar_one()
+        user = db.execute(
+            select(User).where(User.email_hash == hash_lookup_key("resetme@example.com", purpose="email"))
+        ).scalar_one()
         db.add(
             PasswordResetToken(
                 user_id=user.id,

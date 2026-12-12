@@ -6,15 +6,16 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
 from sqlalchemy.exc import OperationalError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import require_csrf
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.email import send_email_if_configured
 from app.core.rate_limit import get_client_ip, rate_limiter
+from app.core.security import hash_lookup_key
 from app.models.operations import ContactMessage, NewsletterSubscriber
-from app.models.product import Product
+from app.models.product import Category, Product
 from app.schemas.admin import ContactMessageIn, NewsletterSubscribeIn, PublicStoreInfoOut
 from app.services.order_service import get_store_settings
 
@@ -57,7 +58,7 @@ def get_public_store_info(db: Session = Depends(get_db)) -> PublicStoreInfoOut:
     )
 
 
-@router.post("/public/contact", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_csrf)])
+@router.post("/public/contact",status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_csrf)])
 def submit_contact_form(
     payload: ContactMessageIn,
     request: Request,
@@ -109,11 +110,12 @@ def subscribe_newsletter(
             detail="Newsletter subscriptions are currently disabled.",
         )
 
+    email_digest = hash_lookup_key(payload.email, purpose="newsletter")
     existing = db.execute(
-        select(NewsletterSubscriber).where(NewsletterSubscriber.email == payload.email)
+        select(NewsletterSubscriber).where(NewsletterSubscriber.email_hash == email_digest)
     ).scalar_one_or_none()
     if not existing:
-        db.add(NewsletterSubscriber(email=payload.email))
+        db.add(NewsletterSubscriber(email=payload.email, email_hash=email_digest))
         db.commit()
 
     return {"message": "Subscribed successfully."}
@@ -121,28 +123,66 @@ def subscribe_newsletter(
 
 @router.get("/seo/sitemap.xml")
 def get_sitemap_xml(db: Session = Depends(get_db)) -> Response:
-    """Generate dynamic XML sitemap for static storefront routes and active products."""
+    """Generate dynamic XML sitemap for static pages, categories, and active products with images."""
     base_url = get_settings().public_base_url.rstrip("/")
-    static_paths = ["/", "/shop", "/about", "/ingredients", "/contact", "/terms", "/privacy"]
-    urls = [f"{base_url}{path}" for path in static_paths]
+    static_routes = [
+        ("/", "weekly", "1.0"),
+        ("/shop", "daily", "0.9"),
+        ("/ingredients", "monthly", "0.8"),
+        ("/about", "monthly", "0.7"),
+        ("/contact", "monthly", "0.7"),
+        ("/terms", "yearly", "0.3"),
+        ("/privacy", "yearly", "0.3"),
+    ]
 
-    products = db.execute(
-        select(Product.slug, Product.updated_at).where(Product.is_active.is_(True))
-    ).all()
+    categories = db.execute(
+        select(Category).where(Category.is_active.is_(True)).order_by(Category.name.asc())
+    ).scalars().all()
+    products = (
+        db.execute(
+            select(Product)
+            .options(joinedload(Product.images))
+            .where(Product.is_active.is_(True))
+            .order_by(Product.created_at.asc())
+        )
+        .unique()
+        .scalars()
+        .all()
+    )
 
     items_xml = []
-    for url in urls:
-        items_xml.append(f"<url><loc>{escape(url)}</loc><changefreq>weekly</changefreq></url>")
-    for slug, updated_at in products:
-        lastmod = updated_at.strftime("%Y-%m-%d")
-        loc = escape(f"{base_url}/products/{slug}")
+    for path, freq, priority in static_routes:
+        loc = escape(f"{base_url}{path}")
         items_xml.append(
-            f"<url><loc>{loc}</loc><lastmod>{lastmod}</lastmod><changefreq>daily</changefreq></url>"
+            f"<url><loc>{loc}</loc><changefreq>{freq}</changefreq><priority>{priority}</priority></url>"
+        )
+    for cat in categories:
+        loc = escape(f"{base_url}/shop?category={cat.slug}")
+        items_xml.append(
+            f"<url><loc>{loc}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>"
+        )
+    for prod in products:
+        lastmod = prod.updated_at.strftime("%Y-%m-%d")
+        loc = escape(f"{base_url}/products/{prod.slug}")
+        image_block = ""
+        if prod.images:
+            primaries = [img for img in prod.images if img.is_primary]
+            primary_img = primaries[0] if primaries else prod.images[0]
+            raw_path = primary_img.file_path
+            img_url = raw_path if raw_path.startswith("http") else f"{base_url}{raw_path}"
+            image_block = (
+                f"<image:image><image:loc>{escape(img_url)}</image:loc>"
+                f"<image:title>{escape(prod.name)}</image:title></image:image>"
+            )
+        items_xml.append(
+            f"<url><loc>{loc}</loc><lastmod>{lastmod}</lastmod>"
+            f"<changefreq>daily</changefreq><priority>0.8</priority>{image_block}</url>"
         )
 
     xml_doc = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+        'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'
         + "\n".join(items_xml)
         + "\n</urlset>\n"
     )

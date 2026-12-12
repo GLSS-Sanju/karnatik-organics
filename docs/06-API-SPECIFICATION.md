@@ -31,8 +31,8 @@
 | `GET` | `/api/v1/public/store-info` | Public | Safe public store settings (contact info, shipping rules, feature toggles—excludes secrets) |
 | `POST` | `/api/v1/public/contact` | Public (Rate-limited) | Validates & stores contact inquiry |
 | `POST` | `/api/v1/public/newsletter` | Public (Rate-limited) | Subscribes email ONLY if `newsletter_enabled=true` |
-| `GET` | `/api/v1/seo/sitemap.xml` | Public | Dynamic XML sitemap including all active products & public pages |
-| `GET` | `/api/v1/seo/robots.txt` | Public | Crawler directives blocking `/admin` and `/api` |
+| `GET` | `/api/v1/seo/sitemap.xml` | Public | Dynamic XML sitemap (proxied at `/sitemap.xml`) listing public routes, active categories, active products, and `<image:image>` tags |
+| `GET` | `/api/v1/seo/robots.txt` | Public | Crawler directives disallowing `/admin/`, `/api/`, account/cart/checkout routes, and pointing to `/sitemap.xml` |
 
 ---
 
@@ -54,6 +54,7 @@
 | `POST` | `/api/v1/auth/register` | Public (Rate-limited) | Register customer (name, email, mobile, password, confirm_password, terms_accepted) |
 | `POST` | `/api/v1/auth/login` | Public (Rate-limited) | Authenticate customer, set `ko_customer_session` cookie |
 | `POST` | `/api/v1/auth/logout` | Customer | Revoke current customer session & clear cookie |
+| `GET` | `/api/v1/auth/session` | Public | Non-401 SPA bootstrap session status returning authenticated flag + safe user profile |
 | `GET` | `/api/v1/auth/me` | Customer | Return current safe customer profile (never password hash) |
 | `POST` | `/api/v1/auth/forgot-password` | Public (Rate-limited) | Generate 15-min hashed token; uniform non-enumerating response |
 | `POST` | `/api/v1/auth/reset-password` | Public (Rate-limited) | Verify token + set new strong password + revoke existing sessions |
@@ -91,6 +92,7 @@ All routes below enforce `ko_admin_session` (`session_scope = 'admin'`) AND spec
 |---|---|---|---|
 | `POST` | `/api/v1/admin/auth/login` | Public (Rate-limited) | Admin email + password + optional TOTP login; writes `audit_logs` |
 | `POST` | `/api/v1/admin/auth/logout` | Admin | Revoke admin session |
+| `GET` | `/api/v1/admin/auth/session` | Public | Non-401 SPA admin session check returning `authenticated` + safe admin identity |
 | `GET` | `/api/v1/admin/auth/me` | Admin | Admin identity, role, permission list |
 | `GET` | `/api/v1/admin/dashboard` | `reports.read` | KPI counts, revenue totals, order breakdown, low-stock items, sales timeseries |
 | `GET` | `/api/v1/admin/customers` | `customers.read` | List/search customers (ID, name, email, mobile, status, reg date, order count—**never passwords/hashes/tokens**) |
@@ -105,8 +107,9 @@ All routes below enforce `ko_admin_session` (`session_scope = 'admin'`) AND spec
 | `PATCH` | `/api/v1/admin/products/{id}/images/reorder` | `products.write` | Set primary image & display ordering |
 | `GET` | `/api/v1/admin/reviews` | `products.read` | List customer product reviews for moderation |
 | `PATCH` | `/api/v1/admin/reviews/{id}` | `products.write` | Approve or hide customer product review with audit log |
-| `GET` | `/api/v1/admin/categories` / `POST` / `PATCH` | `products.write` | Manage categories |
-| `GET` | `/api/v1/admin/inventory` | `inventory.read` | List stock levels, low-stock & out-of-stock alerts, recent inventory transactions |
+| `GET` | `/api/v1/admin/categories` / `POST` | `products.read` / `products.write` | List or create product categories |
+| `GET` | `/api/v1/admin/inventory` | `inventory.read` | List stock levels, low-stock & out-of-stock alerts |
+| `GET` | `/api/v1/admin/inventory/transactions` | `inventory.read` | Recent immutable inventory movement ledger |
 | `POST` | `/api/v1/admin/inventory/{product_id}/adjust` | `inventory.adjust` | Atomic stock adjustment with reason + transaction log + audit log |
 | `GET` | `/api/v1/admin/orders` | `orders.read` | Filterable list of all customer orders |
 | `GET` | `/api/v1/admin/orders/{id}` | `orders.read` | Full order details, payment record, status history |
@@ -115,5 +118,6 @@ All routes below enforce `ko_admin_session` (`session_scope = 'admin'`) AND spec
 | `GET` | `/api/v1/admin/reports/sales` | `reports.read` | Daily/weekly/monthly sales, product-wise breakdown, best-sellers |
 | `GET` | `/api/v1/admin/reports/export` | `reports.read` (+ `orders.read` / `customers.read` per report) | Stream CSV (`format=csv`) or Excel (`format=xlsx`) report for `report_type=sales\|orders\|customers` |
 | `GET` / `PATCH` | `/api/v1/admin/settings` | `settings.manage` | Read/update store settings (address, shipping, COD/UPI toggles, newsletter, maps) |
-| `POST` | `/api/v1/admin/auth/totp/setup` & `verify` | Admin | Enable/verify TOTP 2FA for own admin account |
+| `GET` | `/api/v1/admin/contact-messages` | `settings.manage` | View customer inquiries submitted via `/contact` |
+| `POST` | `/api/v1/admin/auth/totp/setup`, `verify`, `disable` | Admin | Enable, verify, or disable TOTP 2FA for own admin account |
 | `GET` | `/api/v1/admin/audit-logs` | `audit.read` | View paginated security & admin audit trail |

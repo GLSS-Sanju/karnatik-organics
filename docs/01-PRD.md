@@ -1,10 +1,10 @@
 # Product Requirements Document (PRD) — Karnatik Organics
 
-**Document Version:** 1.0  
-**Date:** 2026-12-10  
+**Document Version:** 1.1  
+**Date:** 2026-12-12  
 **Project Name:** Karnatik Organics  
-**Location:** Karnataka, India  
-**Status:** Draft — Pending Stakeholder Review & Approval
+**Location:** Shivamogga, Karnataka, India  
+**Status:** Implemented & Verified (Core Platform Ready for Store Setup & Launch)
 
 ---
 
@@ -18,7 +18,7 @@ The platform enables customers to discover handmade soaps, inspect verified prod
 
 ## 2. Business Goals & Principles
 
-1. **Zero Paid Cloud Dependency:** Run reliably on a single physical Linux (or Windows) server controlled by the business using PostgreSQL, FastAPI, React, Nginx, and local disk storage.
+1. **Zero Paid Cloud Dependency:** Run reliably on a single physical Linux (or Windows) server controlled by the business using MySQL/MariaDB or PostgreSQL, FastAPI, React, Nginx, and local disk storage.
 2. **LAN-First & Public-Ready:** Operate smoothly on the local business network even before public DNS/HTTPS/port-forwarding is configured, while providing a documented path to secure public internet deployment.
 3. **Truthfulness & Content Integrity:** Never fabricate product prices, ingredients, certifications, medical claims, customer reviews, or business contact information. All initial product records without verified business inputs must be clearly flagged as editable sample placeholders managed by the Administrator.
 4. **Security by Design:** Treat authentication, RBAC, data isolation, transaction safety, and upload security as foundational requirements—never trusting client-side validation or UI hiding.
@@ -62,7 +62,7 @@ The system launches with the five core soap SKUs in the catalogue:
 - Active / Inactive visibility flag
 - Creation & Last Updated timestamps
 
-> **Important Note on Seed Data:** Because verified prices, weights, ingredient breakdowns, benefits, and real product photographs have not yet been supplied in the workspace, initial seed entries will be clearly labeled as `[SAMPLE PLACEHOLDER — Replace via Admin Console]` and use clean local vector/placeholder graphics clearly labeled as sample placeholders until the business uploads genuine photography.
+> **Seed & Formulation Transparency Note:** Verified packaging photography (`/images/products/*.jpg` / `.webp`) and verified Shivamogga store contact details (`Karnatikorganics@gmail.com`, `+91-7899898719`) are active. Initial seed SKUs keep an explicit `is_placeholder_data` flag and clear placeholder notices where final INR pricing, full batch formulation lists, or verified cosmetic benefits are still pending owner confirmation via `/admin/products`.
 
 ---
 
@@ -71,19 +71,17 @@ The system launches with the five core soap SKUs in the catalogue:
 ### 5.1 Public Storefront & Customer Journey (14 Core Pages + Legal/Error Pages)
 
 1. **Home Page (`/`)**
-   - Brand identity header, sticky navigation, dark mode toggle, cart badge, user menu.
-   - Hero section with handmade soap theme, main promotional headline, and **Shop Now** CTA.
+   - Storefront shell: Sticky botanical navigation, announcement bar with one-tap `Call Us` link, dark mode toggle, live cart badge, and floating bottom-right `Call Us` CTA.
+   - Hero section: Handmade botanical soap collection photography, main promotional headline (`Give Your Skin The Real Soap.`), `Shop Now` and `Explore Ingredients` CTAs.
    - Featured products & Best-selling soaps sections (driven by live active database products).
-   - "Why Choose Karnatik Organics?" section & Handmade soap craft introduction.
+   - "Why Choose Karnatik Organics?" 5-pillar strip (`Cold-Pressed Oils`, `Small-Batch Control`, `Gentle Cleansing`, `Clean Formulation`, `Real Oils & Butters`) & Handmade soap craft editorial section.
    - Natural ingredients highlight section (linked to `/ingredients`).
-   - Customer testimonials (only real approved DB reviews or clearly marked empty/configurable state—never fake testimonials).
-   - Interactive FAQ accordion.
-   - Optional Newsletter subscription block (rendered/enabled only when configured in Admin Settings).
-   - Professional multi-column footer with business info, links, and current copyright.
+   - Customer testimonials (`Customer Voices` displaying only approved DB reviews, or explicit review-policy state when none are published yet).
+   - Interactive FAQ accordion with `Call Us` support CTA + Quality Badges & Trust strip + dynamic Footer (with Sitemap link, verified contact details, and conditional Newsletter subscription).
 
 2. **Shop / Products Page (`/shop`)**
-   - Grid of all active soaps showing image, name, INR price, weight, short description, and stock status badge.
-   - Real-time/URL-synced keyword search, category filter, price sorting (Low-to-High, High-to-Low, Newest).
+   - Grid of all active soaps showing image (`.webp` `<picture>` with fallback), name, INR price, weight, short description, and stock status badge.
+   - Real-time/URL-synced keyword search, category filter, min/max INR price-range filters, in-stock-only toggle, price/newest sorting, and pagination (`page` / `page_size`).
    - Functional **Add to Cart** and **Buy Now** actions (disabled cleanly when out of stock).
 
 3. **Product Details Page (`/products/:slug`)**
@@ -158,23 +156,23 @@ The system launches with the five core soap SKUs in the catalogue:
 Completely separate route tree, UI layout, authentication session cookie/scope, and backend API namespace (`/api/v1/admin/*`):
 
 1. **Admin Login (`/admin/login`)**: Separate login endpoint, Argon2id verification, optional TOTP MFA (configurable), strict rate limiting, audit-logged success/failure.
-2. **Admin Dashboard (`/admin/dashboard`)**: KPI summary cards (Total Customers, Total Orders, Total Products, Total Revenue, Pending/Completed/Cancelled Orders, Low-Stock count), recent orders table, interactive SVG/chart sales trends.
-3. **Customer Management (`/admin/customers`)**: Search/filter customer accounts, view ID, full name, email, mobile, registration date, account status, total orders, and order history; activate/suspend accounts (with audit log). **Absolute Privacy Rule:** Admin APIs and UI never expose password hashes, plain passwords, reset tokens, or session tokens.
-4. **Product Management (`/admin/products`)**: Create/edit/delete (with confirmation modal) products, manage categories, upload/reorder/delete multiple product photos, manage INR prices, weights, ingredients, benefits, usage/storage instructions, stock counts, and active/inactive toggles.
+2. **Admin Dashboard (`/admin/dashboard`)**: KPI summary cards (Total Customers, Total Orders, Total Products, Total Revenue, Pending/Completed/Cancelled Orders, Low-Stock count), recent orders table, 14-day revenue bar chart, and live `Store Onboarding & Launch Checklist`.
+3. **Customer Management (`/admin/customers`)**: Search/filter customer accounts, view ID, full name, email, mobile, registration date, account status, total orders, and order history; activate/suspend accounts (with audit log). **Absolute Privacy Rule:** Admin APIs and UI never expose password hashes, plain passwords, reset tokens, or session tokens, while stored PII is encrypted at rest (`ProtectedText`).
+4. **Product & Review Management (`/admin/products`)**: Create/edit/delete (with confirmation modal) products, create categories, upload/reorder/delete multiple product photos, moderate customer product reviews (approve/hide), manage INR prices, weights, ingredients, benefits, usage/storage instructions, stock counts, and active/inactive toggles.
 5. **Order Management (`/admin/orders`)**: View all orders with customer contact details, shipping address, line items, totals, payment method/status, update payment verification status (for UPI/COD), transition order statuses with optional tracking note, view full timestamped history.
 6. **Inventory Management (`/admin/inventory`)**: Monitor live stock, perform audited stock adjustments (restock, damage/write-off, correction) with mandatory reason note, filter low-stock (`<= threshold`) and out-of-stock SKUs, inspect `inventory_transactions` ledger.
-7. **Sales Reports (`/admin/reports`)**: Date-range filtering, daily/weekly/monthly sales aggregation, total revenue, product-wise sales, best-selling products, order status breakdown, and server-generated **CSV** and **Excel (`.xlsx`)** exports.
-8. **Store Settings & Security (`/admin/settings`)**: Manage business contact details, shipping fee & free-shipping threshold, optional feature toggles (Newsletter, Google Maps embed, UPI/Gateway config, SMTP status), manage Admin TOTP 2FA, and inspect recent Security Audit Logs (`audit_logs`).
+7. **Sales Reports (`/admin/reports`)**: Daily/weekly/monthly sales aggregation, total revenue, product-wise sales, best-selling products, order status breakdown, and server-generated **CSV** and **Excel (`.xlsx`)** exports for sales, orders, and customers.
+8. **Store Settings, Contact Inbox & Security (`/admin/settings`, `/admin/audit-logs`)**: Manage business contact details, shipping fee & free-shipping threshold, optional feature toggles (Newsletter, Google Maps embed, UPI/COD config, SMTP status), inspect submitted contact form messages, manage Admin TOTP 2FA, and inspect Security Audit Logs (`/admin/audit-logs`).
 
 ---
 
 ## 6. Non-Functional Requirements
 
-- **Performance:** Sub-200ms p95 API latency on local LAN; lazy-loaded product images; compressed static assets with cache headers served by Nginx.
-- **Security:** OWASP ASVS Level 2 alignment for auth, session handling, input validation, parameterized ORM queries, CSRF protection, upload validation, and RBAC.
+- **Performance:** Route-based `React.lazy` splitting + `react-vendor` chunking, `.webp` `<picture>` assets with preloaded hero imagery, gzip compression and static caching via Nginx.
+- **Security:** Argon2id password hashing, keyed `HMAC-SHA256` lookup hashes (`email_hash`, `mobile_hash`), Fernet (`AES-128-CBC + HMAC-SHA256`) at-rest PII encryption, HttpOnly/SameSite revocable DB sessions, parameterized ORM queries, CSRF + Origin protection, Pillow upload sanitization, and 3-role RBAC.
 - **Accessibility:** WCAG 2.1 AA contrast, semantic landmarks, full keyboard navigation, visible focus outlines, proper form labels and ARIA states.
-- **SEO & GEO:** Unique meta titles & descriptions, canonical URLs, Open Graph metadata, dynamic `sitemap.xml`, `robots.txt`, JSON-LD (`Organization`, `Product`, `BreadcrumbList`) without fabricated claims or ranking guarantees.
-- **Reliability:** Transactional stock updates with row-level locking (`FOR UPDATE`) to make overselling impossible; automated `pg_dump` backups + documented verified restore runbooks.
+- **SEO & GEO:** Unique meta titles & descriptions, static + dynamic Open Graph (`og-preview.jpg`) and Twitter Card tags, canonical URLs, dynamic `sitemap.xml` (with active products & `<image:image>` tags), `robots.txt`, JSON-LD (`Organization`, `WebSite`, `FAQPage`, `CollectionPage`, `Product`, `BreadcrumbList`) without fabricated claims or ranking guarantees.
+- **Reliability:** Transactional stock updates with row-level locking (`FOR UPDATE`) to prevent overselling; automated PostgreSQL & MySQL/MariaDB + media backup/restore scripts.
 
 ---
 

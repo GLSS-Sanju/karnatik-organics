@@ -54,7 +54,6 @@ def test_cart_stock_validation_and_backend_price_authority(client: TestClient):
 
 def test_full_customer_and_admin_e2e_journey(test_env):
     from app.main import create_app
-
     app = create_app()
     with TestClient(app) as cust, TestClient(app) as adm:
         for tc in (cust, adm):
@@ -234,7 +233,13 @@ def test_atomic_checkout_rollback_reviews_and_seo_endpoints(test_env):
         # Health, sitemap.xml, robots.txt
         assert tc1.get("/api/v1/health").json()["status"] == "ok"
         sitemap = tc1.get("/sitemap.xml")
-        assert sitemap.status_code == 200 and "/products/coconut-radiance" in sitemap.text
+        assert sitemap.status_code == 200
+        assert 'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"' in sitemap.text
+        assert "<priority>1.0</priority>" in sitemap.text
+        assert "/shop?category=handmade-soaps" in sitemap.text
+        assert "/products/coconut-radiance" in sitemap.text
+        assert "<image:loc>" in sitemap.text
+        assert tc1.get("/api/v1/seo/sitemap.xml").status_code == 200
         robots = tc1.get("/robots.txt")
         assert robots.status_code == 200 and "Disallow: /admin/" in robots.text
 

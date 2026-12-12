@@ -63,6 +63,8 @@ export function CartPage() {
                     <img
                       src={item.primary_image || '/images/products/coconut-radiance.jpg'}
                       alt={item.name}
+                      width={96}
+                      height={80}
                       className="h-20 w-24 rounded-xl bg-[var(--bg-subtle)] object-contain p-1"
                     />
                     <div>

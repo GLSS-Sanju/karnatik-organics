@@ -162,17 +162,51 @@ export function HomePage() {
     void fetchHomeProducts();
   }, [fetchHomeProducts]);
 
-  const orgSchema = {
-    '@context': 'https://schema.org',
-    '@type': 'Organization',
-    name: storeInfo.business_name,
-    address: {
-      '@type': 'PostalAddress',
-      addressRegion: 'Karnataka',
-      addressCountry: 'IN',
-      streetAddress: storeInfo.business_address || 'Karnataka, India',
+  const siteOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'http://localhost:5173';
+
+  const homeSchemas = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      name: storeInfo.business_name,
+      url: siteOrigin,
+      logo: `${siteOrigin}/favicon.svg`,
+      ...(storeInfo.business_email ? { email: storeInfo.business_email } : {}),
+      ...(storeInfo.business_phone ? { telephone: storeInfo.business_phone } : {}),
+      address: {
+        '@type': 'PostalAddress',
+        addressRegion: 'Karnataka',
+        addressCountry: 'IN',
+        streetAddress: storeInfo.business_address || 'Karnataka, India',
+      },
     },
-  };
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: storeInfo.business_name,
+      url: siteOrigin,
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${siteOrigin}/shop?search={search_term_string}`,
+        'query-input': 'required name=search_term_string',
+      },
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: HOME_FAQS.map((item) => ({
+        '@type': 'Question',
+        name: item.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.answer,
+        },
+      })),
+    },
+  ];
 
   return (
     <>
@@ -180,8 +214,9 @@ export function HomePage() {
         title="Karnatik Organics — Feel the real. Be the real."
         description="Give your skin the real soap. Nature in every bar. A ritual in every day. Small-batch handmade soaps crafted in Karnataka with coconut oil, rich butters, mineral clays, and botanicals."
         canonicalPath="/"
-        ogImage="/images/products/collection-banner.png"
-        structuredData={orgSchema}
+        ogImage="/images/brand/og-preview.jpg"
+        ogImageAlt="Karnatik Organics small-batch handmade soap collection crafted in Karnataka, India"
+        structuredData={homeSchemas}
       />
 
       {/* Hero Section */}
@@ -193,6 +228,8 @@ export function HomePage() {
             src="/images/brand/hero-botanical-backdrop.jpg"
             alt=""
             aria-hidden="true"
+            width={1280}
+            height={720}
             {...HIGH_PRIORITY_IMG_ATTRS}
             decoding="async"
             className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right opacity-90 dark:opacity-15"
@@ -251,6 +288,8 @@ export function HomePage() {
                 <img
                   src="/images/products/collection-banner.png"
                   alt="Karnatik Organic Cosmetics handmade soap collection: Lemon Fresh, Marine Green, French Rose, Coconut Radiance, and Lavender Meadow 100g bars"
+                  width={768}
+                  height={384}
                   {...HIGH_PRIORITY_IMG_ATTRS}
                   decoding="async"
                   className="relative z-10 w-full object-contain mix-blend-multiply drop-shadow-lg dark:mix-blend-normal"
@@ -384,6 +423,8 @@ export function HomePage() {
                 <img
                   src="/images/brand/botanical-craft.jpg"
                   alt="Golden cold-pressed coconut oil bottle beside fresh coconut, lavender sprigs, rose petals, and lemon zest used in Karnatik Organics small-batch soap making"
+                  width={960}
+                  height={720}
                   loading="lazy"
                   decoding="async"
                   className="aspect-[4/3] h-full w-full object-cover transition-transform duration-500 hover:scale-105"

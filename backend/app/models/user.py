@@ -4,10 +4,12 @@ import uuid
 from datetime import datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, String, Uuid
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, String, Uuid, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.crypto_types import ProtectedText
 from app.core.database import Base, utcnow
+from app.core.security import decrypt_pii, hash_lookup_key
 
 
 class User(Base):
@@ -16,11 +18,12 @@ class User(Base):
     __tablename__ = "users"
     __table_args__ = (
         CheckConstraint("user_type IN ('customer', 'admin')", name="ck_users_user_type"),
-        Index("ix_users_email_lower", "email"),
+        Index("ix_users_email_hash", "email_hash"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    email: Mapped[str] = mapped_column(ProtectedText, nullable=False)
+    email_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     user_type: Mapped[str] = mapped_column(String(20), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
@@ -51,13 +54,15 @@ class CustomerProfile(Base):
     """Customer-specific personal profile details."""
 
     __tablename__ = "customer_profiles"
+    __table_args__ = (Index("ix_customer_profiles_mobile_hash", "mobile_hash"),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True
     )
-    full_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    mobile_number: Mapped[str] = mapped_column(String(20), nullable=False)
+    full_name: Mapped[str] = mapped_column(ProtectedText, nullable=False)
+    mobile_number: Mapped[str] = mapped_column(ProtectedText, nullable=False)
+    mobile_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     terms_accepted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -177,3 +182,19 @@ class PasswordResetToken(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+@event.listens_for(User, "before_insert")
+@event.listens_for(User, "before_update")
+def _sync_user_email_hash(_mapper, _connection, target: User) -> None:
+    if target.email:
+        plain = decrypt_pii(target.email) or ""
+        target.email_hash = hash_lookup_key(plain, purpose="email")
+
+
+@event.listens_for(CustomerProfile, "before_insert")
+@event.listens_for(CustomerProfile, "before_update")
+def _sync_customer_mobile_hash(_mapper, _connection, target: CustomerProfile) -> None:
+    if target.mobile_number:
+        plain = decrypt_pii(target.mobile_number) or ""
+        target.mobile_hash = hash_lookup_key(plain, purpose="mobile")

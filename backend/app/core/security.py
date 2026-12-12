@@ -96,6 +96,39 @@ def _get_fernet() -> Fernet:
     return Fernet(base64.urlsafe_b64encode(digest))
 
 
+_PII_PREFIX = "enc:v1:"
+
+
+def hash_lookup_key(value: str, *, purpose: str = "lookup") -> str:
+    """Compute a 64-char keyed HMAC-SHA256 blind-index hash for database lookups."""
+    settings = get_settings()
+    normalized = f"{purpose}:{value.strip().lower()}".encode("utf-8")
+    return hmac.new(settings.secret_key.encode("utf-8"), normalized, hashlib.sha256).hexdigest()
+
+
+def encrypt_pii(plaintext: Optional[str]) -> Optional[str]:
+    """Encrypt user PII with Fernet (AES-128-CBC + HMAC-SHA256) prefixed by enc:v1:."""
+    if plaintext is None or plaintext == "":
+        return plaintext
+    if plaintext.startswith(_PII_PREFIX):
+        return plaintext
+    token = _get_fernet().encrypt(plaintext.encode("utf-8")).decode("utf-8")
+    return f"{_PII_PREFIX}{token}"
+
+
+def decrypt_pii(value: Optional[str]) -> Optional[str]:
+    """Decrypt enc:v1: ciphertext back to plaintext, preserving unprefixed legacy text safely."""
+    if value is None or value == "":
+        return value
+    if not value.startswith(_PII_PREFIX):
+        return value
+    token = value[len(_PII_PREFIX) :]
+    try:
+        return _get_fernet().decrypt(token.encode("utf-8")).decode("utf-8")
+    except InvalidToken as exc:
+        raise ValueError("Unable to decrypt protected database value; verify SECRET_KEY.") from exc
+
+
 def encrypt_secret(plaintext: str) -> str:
     """Encrypt server-side MFA secret for DB persistence."""
     return _get_fernet().encrypt(plaintext.encode("utf-8")).decode("utf-8")

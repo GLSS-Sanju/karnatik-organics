@@ -33,15 +33,17 @@ def admin_list_orders(
     stmt = select(Order).order_by(Order.created_at.desc())
     if status_filter:
         stmt = stmt.where(Order.status == status_filter)
-    if search and search.strip():
-        term = f"%{search.strip()}%"
-        stmt = stmt.where(
-            (Order.order_number.ilike(term))
-            | (Order.customer_name_snapshot.ilike(term))
-            | (Order.customer_email_snapshot.ilike(term))
-            | (Order.customer_mobile_snapshot.ilike(term))
-        )
     orders = db.execute(stmt).scalars().all()
+    if search and search.strip():
+        term_lower = search.strip().lower()
+        orders = [
+            o
+            for o in orders
+            if term_lower in o.order_number.lower()
+            or term_lower in o.customer_name_snapshot.lower()
+            or term_lower in o.customer_email_snapshot.lower()
+            or term_lower in o.customer_mobile_snapshot.lower()
+        ]
     if not orders:
         return []
     counts: Dict[uuid.UUID, int] = {

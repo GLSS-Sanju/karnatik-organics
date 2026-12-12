@@ -1,8 +1,8 @@
 # Technical Requirements Document (TRD) — Karnatik Organics
 
-**Document Version:** 1.0  
-**Date:** 2026-12-10  
-**Target Environment:** Self-Hosted Physical Server (Ubuntu Server 24.04 LTS / Debian 12 recommended; Windows local dev supported)
+**Document Version:** 1.1  
+**Date:** 2026-12-12  
+**Target Environment:** Self-Hosted Physical Server (Ubuntu Server 24.04 LTS / Debian 12 recommended; Windows local dev + XAMPP MySQL supported)
 
 ---
 
@@ -11,11 +11,11 @@
 | Layer | Technology | Rationale |
 |---|---|---|
 | **Frontend Framework** | React 18 + TypeScript + Vite | Type-safe multi-page client architecture compiling to static HTML/CSS/JS bundles served directly by Nginx with zero production Node.js process overhead. |
-| **Routing & SEO Metadata** | React Router v6 + `react-helmet-async` + FastAPI dynamic meta/sitemap endpoints | Supports clean multi-page routes (`/`..`/orders/:orderNumber/track`, `/admin/*`), dynamic per-page titles/descriptions/canonical/JSON-LD, plus server-rendered `sitemap.xml` and `robots.txt` (and optional Nginx crawler/HTML meta pass-through). |
-| **Styling & UI** | Tailwind CSS + CSS Custom Properties (`tokens.css`) | Enables consistent organic palette (Cream, Forest Green, Beige, Earth tones), clean dark mode, responsive breakpoints, and zero-bloat CSS purging. |
+| **Routing & SEO Metadata** | React Router + `react-helmet-async` + FastAPI dynamic SEO endpoints | Multi-page storefront & admin routing, dynamic per-page meta/Open Graph/Twitter/JSON-LD, static social preview tags in `index.html`, plus dynamic FastAPI `/sitemap.xml` (with product images) and `/robots.txt` proxied by Nginx/Vite. |
+| **Styling & UI** | Tailwind CSS + CSS Custom Properties (`tokens.css`) | Botanical Forest Green (`#183D27`), Deep Green (`#214B32`), Sage (`#A8B99A`), Cream (`#F8F5EB`), Ivory (`#FFFDF6`), and Gold (`#C6A65B`) palette with dark mode support. |
 | **Backend Framework** | Python 3.12+ / 3.13 + FastAPI + Uvicorn (behind Gunicorn/systemd on Linux) | High-performance typed async/sync REST API, automatic OpenAPI schema (disabled in production), strict Pydantic v2 request/response validation. |
-| **Database & Migrations** | PostgreSQL 16+ + SQLAlchemy 2.0 + Alembic | ACID transactions, `SELECT ... FOR UPDATE` row locking for stock reservation, strict relational integrity, schema migration versioning. |
-| **Password & MFA Security** | `argon2-cffi` (Argon2id) + `pyotp` (TOTP) + `itsdangerous` / `secrets` | Memory-hard Argon2id hashing resistant to GPU brute force; optional RFC 6238 TOTP MFA for Admin accounts. |
+| **Database & Migrations** | MySQL 8+ / MariaDB 10.6+ or PostgreSQL 16+ + SQLAlchemy 2.0 + Alembic | Dual-engine support (`pymysql` or `psycopg3`), ACID transactions, `SELECT ... FOR UPDATE` row locking, Alembic migrations (`0001_initial_schema`, `0002_crypto_credentials_pii`). |
+| **Password, Lookup Hash & PII Security** | `argon2-cffi` (Argon2id) + `cryptography` (Fernet) + `pyotp` (TOTP) | Argon2id password hashing, SHA-256 session/reset token digests, keyed `HMAC-SHA256` lookup hashes (`email_hash`, `mobile_hash`), and Fernet (`AES-128-CBC + HMAC-SHA256`) at-rest PII encryption via `ProtectedText`/`ProtectedJSON`. |
 | **File & Image Handling** | `Pillow` (PIL) + `python-multipart` | Magic-byte MIME validation, re-encoding/EXIF stripping to eliminate polyglot/XSS payloads, safe UUID filenames stored outside executable paths. |
 | **Reporting Export** | Python stdlib `csv` + `openpyxl` | Generates sanitized CSV (with formula-injection neutralization) and formatted `.xlsx` sales reports directly on the backend. |
 | **Reverse Proxy & Web Server** | Nginx | Terminates TLS/HTTPS (Let's Encrypt / local CA), serves compiled React static files, serves validated product images with `X-Content-Type-Options: nosniff`, proxies `/api/*` to `127.0.0.1:8000`, enforces upload limits and security headers. |
@@ -29,66 +29,74 @@
 
 ```text
 karnatik-organics/
-├── docs/                          # Architecture, PRD, TRD, DB, API, Security, Deployment docs
+├── docs/                          # Architecture, PRD, TRD, DB, API, Security, Roadmap, Server, Backup, Onboarding docs
 │   ├── 01-PRD.md ... 08-IMPLEMENTATION-ROADMAP.md
+│   ├── ONBOARDING-CHECKLIST.md
 │   ├── SERVER-INSTALLATION.md
 │   └── BACKUP-AND-RECOVERY.md
 ├── backend/
-│   ├── alembic/                   # Alembic migrations & env.py
+│   ├── alembic/                   # Alembic migrations (0001_initial_schema, 0002_crypto_credentials_pii) & env.py
 │   ├── alembic.ini
+│   ├── scripts/
+│   │   ├── _db_init_common.py
+│   │   ├── init_local_mysql.py    # Interactive Windows/XAMPP MySQL initializer
+│   │   ├── init_local_postgres.py # Interactive local PostgreSQL initializer
+│   │   └── sync_schema_and_seed.py
 │   ├── app/
-│   │   ├── main.py                # FastAPI entrypoint, CORS, security headers, exception handlers
+│   │   ├── main.py                # FastAPI entrypoint, CORS, security headers, exception handlers, media/SEO routes
 │   │   ├── core/
-│   │   │   ├── config.py          # Pydantic BaseSettings loading local .env
+│   │   │   ├── config.py          # Pydantic BaseSettings loading backend/.env
+│   │   │   ├── crypto_types.py    # ProtectedText & ProtectedJSON SQLAlchemy Fernet TypeDecorators
 │   │   │   ├── database.py        # SQLAlchemy engine, SessionLocal, Base
-│   │   │   ├── security.py        # Argon2id hashing, token generation, cookie helpers, CSRF, TOTP
-│   │   │   ├── rate_limit.py      # Sliding-window / token-bucket limiter (in-memory + DB/IP-aware)
-│   │   │   ├── storage.py         # Safe local file upload validation, EXIF strip, path traversal guard
-│   │   │   └── email.py           # Optional SMTP mailer (graceful no-op + status report when unconfigured)
-│   │   ├── models/                # SQLAlchemy ORM models (users, products, orders, audit_logs, etc.)
-│   │   ├── schemas/               # Pydantic v2 input/output schemas (strict separation of public vs admin)
+│   │   │   ├── security.py        # Argon2id hashing, HMAC-SHA256 blind-index hashes, Fernet PII helpers, TOTP
+│   │   │   ├── rate_limit.py      # Sliding-window limiter + X-Real-IP / rightmost XFF anti-spoofing
+│   │   │   ├── storage.py         # Pillow image verification, EXIF strip, WebP conversion, traversal guard
+│   │   │   └── email.py           # Optional SMTP mailer (graceful no-op when unconfigured)
+│   │   ├── models/                # SQLAlchemy ORM models (user, product, order, operations)
+│   │   ├── schemas/               # Pydantic v2 input/output schemas
 │   │   ├── api/
-│   │   │   ├── deps.py            # DB session, current_customer, current_admin, RBAC permission checker
+│   │   │   ├── deps.py            # DB session, current_customer, current_admin, RBAC, CSRF, audit helper
 │   │   │   └── v1/
 │   │   │       ├── router.py
 │   │   │       ├── auth.py        # Customer register, login, logout, forgot/reset password, change pw
-│   │   │       ├── products.py    # Public catalogue, search, filter, product details, reviews
+│   │   │       ├── products.py    # Public catalogue, search, category/price/stock filter, reviews
 │   │   │       ├── cart.py        # Cart CRUD + server-side pricing
-│   │   │       ├── checkout.py    # Transactional order placement + payment verification
-│   │   │       ├── orders.py      # Customer order history, tracking, self-cancellation
+│   │   │       ├── orders.py      # Checkout transaction, order history, tracking, self-cancellation
 │   │   │       ├── account.py     # Customer profile & addresses
-│   │   │       ├── public.py      # Store settings (public safe fields), contact form, newsletter, SEO
+│   │   │       ├── public.py      # Store settings (safe public fields), contact form, newsletter, sitemap, robots
 │   │   │       └── admin/
-│   │   │           ├── auth.py    # Admin login, TOTP verify, logout, current admin
+│   │   │           ├── auth.py    # Admin login, TOTP verify, logout, session/me
 │   │   │           ├── dashboard.py
 │   │   │           ├── customers.py
-│   │   │           ├── products.py
+│   │   │           ├── products.py # Products, categories, image upload/reorder, review moderation
 │   │   │           ├── inventory.py
 │   │   │           ├── orders.py
-│   │   │           ├── reports.py # JSON + CSV + XLSX exports
-│   │   │           └── settings.py
-│   │   ├── services/              # Business logic layer (order service, inventory service, payment service)
-│   │   └── seed.py                # Idempotent initial seed (5 sample products + default roles/permissions)
-│   ├── requirements.txt
-│   └── .env.example
+│   │   │           ├── reports.py # JSON + CSV + XLSX exports (sales, orders, customers)
+│   │   │           └── settings.py # Settings, contact messages, audit-logs
+│   │   ├── services/              # order_service.py, report_service.py
+│   │   └── seed.py                # Idempotent seed (initial 5 soap SKUs + default roles/permissions/store info)
+│   └── requirements.txt
 ├── frontend/
 │   ├── public/
 │   │   ├── favicon.svg
-│   │   ├── robots.txt             # Fallback / dev copy (live served dynamically or via Nginx/API)
-│   │   └── placeholders/          # Clearly marked sample soap SVG/placeholder graphics
+│   │   └── images/
+│   │       ├── brand/             # hero-botanical-backdrop (.jpg/.webp), botanical-craft (.jpg/.webp), quality-badges (.png/.webp), og-preview.jpg
+│   │       └── products/          # collection-banner & 5 soap photos (.jpg/.png + .webp)
 │   ├── src/
 │   │   ├── main.tsx
-│   │   ├── App.tsx                # Multi-route router separating StorefrontLayout and AdminLayout
+│   │   ├── App.tsx                # Code-split multi-route router separating StorefrontLayout and AdminLayout
 │   │   ├── styles/                # tokens.css, global.css, print.css
 │   │   ├── api/                   # Typed fetch client with CSRF header injection & error handling
-│   │   ├── context/               # AuthContext, AdminAuthContext, CartContext, ThemeContext, ToastContext
-│   │   ├── components/            # Navbar, Footer, ProductCard, ImageGallery, Modal, Accordion, Focus/A11y
-│   │   ├── pages/                 # All 14 customer pages + 404 + legal pages
-│   │   └── admin/                 # Separate Admin Console pages (8 routes) & components
-│   ├── index.html
+│   │   ├── context/               # AuthContext, AdminAuthContext, CartContext, StoreContext, ThemeContext, ToastContext
+│   │   ├── utils/                 # productTheme.ts (pastel card stages & toWebpUrl helper)
+│   │   ├── components/            # Navbar/Footer, ProductCard, BotanicalOrnaments, QualityBadgesStrip, SEOHead, etc.
+│   │   ├── pages/                 # All 18 customer storefront/auth/checkout/legal/404 routes
+│   │   ├── admin/                 # Isolated Admin Console (10 routes including /admin/audit-logs)
+│   │   └── __tests__/             # AppPages.test.tsx (Vitest + RTL suite)
+│   ├── index.html                 # Static OG/Twitter fallback tags, hero WebP preloads, sitemap link
 │   ├── package.json
 │   ├── tsconfig.json
-│   └── vite.config.ts
+│   └── vite.config.ts             # Manual react-vendor chunking, sourcemap:false, API/SEO proxy
 ├── storage/                       # Local non-executable upload root (gitignored contents except .gitkeep)
 │   ├── products/
 │   └── backups/                   # Local backup staging dir (gitignored)
@@ -98,10 +106,10 @@ karnatik-organics/
 │   └── scripts/
 │       ├── backup_db_and_media.sh
 │       ├── restore_db_and_media.sh
-│       └── setup_ubuntu.sh        # Reference setup script (never executed automatically)
+│       ├── backup_mysql_and_media.sh
+│       └── restore_mysql_and_media.sh
 ├── tests/
-│   ├── backend/                   # Pytest unit, API, concurrency, security & E2E journey tests
-│   └── frontend/                  # Vitest + RTL UI component & route tests
+│   └── backend/                   # Pytest unit, API, concurrency, security & E2E journey tests
 ├── .gitignore
 ├── .env.example
 └── README.md
@@ -139,22 +147,21 @@ karnatik-organics/
   - Card numbers, CVV, expiry, and banking passwords are **never collected or stored**.
 
 ### 3.4 SEO & Crawler Compatibility
-- Vite SPA routes render semantic HTML with `react-helmet-async` setting unique `<title>`, `<meta name="description">`, `<link rel="canonical">`, and Open Graph tags.
-- To ensure search crawlers and social link previews (`WhatsApp`, `Googlebot`) see product metadata without requiring paid SSR hosting:
-  - FastAPI exposes `/api/v1/seo/sitemap.xml` and `/api/v1/seo/robots.txt` (proxied by Nginx at `/sitemap.xml` and `/robots.txt`).
-  - Nginx can optionally serve static `index.html` for standard users OR pass `/products/:slug` HTML document requests through a lightweight FastAPI meta-injector endpoint that injects exact DB-backed `<title>`, `<meta>`, Open Graph, and JSON-LD `Product` schema into the built `index.html` template.
+- Vite SPA routes render semantic HTML with `react-helmet-async` (`SEOHead`) setting unique `<title>`, `<meta name="description">`, `<meta name="robots">`, `<link rel="canonical">`, Open Graph (`og:image`, `og:image:width`/`height`, `og:locale`, `og:site_name`), Twitter Card (`summary_large_image`), and Schema.org JSON-LD (`Organization`, `WebSite` with `SearchAction`, `FAQPage`, `CollectionPage`, `Product`, `BreadcrumbList`).
+- Static fallback Open Graph / Twitter metadata (`og-preview.jpg`, `1200×630`) and `<link rel="sitemap">` live directly in `frontend/index.html` so social link crawlers (`WhatsApp`, `Facebook`, `X`, `LinkedIn`) display rich previews without JS execution.
+- FastAPI serves dynamic `/sitemap.xml` (including active categories and product `<image:image>` entries) and `/robots.txt`, proxied cleanly by Vite in development and Nginx in production.
 
 ---
 
 ## 4. Environment & Configuration Requirements
 
 - Python `>= 3.12` (tested on local `3.13.17`)
-- Node.js `>= 20 LTS` (tested on local `24.19.0`)
-- PostgreSQL `>= 15` (target `16+`)
+- Node.js `>= 20 LTS`
+- MySQL `>= 8` / MariaDB `>= 10.6` (local `3306`) or PostgreSQL `>= 15` (target `16+`, local `5432`)
 - Nginx `>= 1.24`
-- All sensitive values stored exclusively in `.env` (permissions `0600` on Linux, excluded via `.gitignore`):
+- All sensitive values stored exclusively in `backend/.env` (permissions `0600` on Linux, excluded via `.gitignore`):
   - `DATABASE_URL`
-  - `SECRET_KEY` (64+ hex chars for CSRF/HMAC signing)
+  - `SECRET_KEY` (48+ random chars for CSRF, `HMAC-SHA256` lookup hashing, Fernet PII encryption, and TOTP secret encryption — do not rotate `SECRET_KEY` without re-encrypting stored PII)
   - `APP_ENV` (`development` | `production`)
   - `CORS_ALLOWED_ORIGINS`
   - `UPLOAD_DIR`

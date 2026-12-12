@@ -17,10 +17,13 @@ from sqlalchemy import (
     String,
     Text,
     Uuid,
+    event,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.crypto_types import ProtectedText
 from app.core.database import Base, utcnow
+from app.core.security import decrypt_pii, hash_lookup_key
 
 try:
     from sqlalchemy.dialects.postgresql import JSONB
@@ -59,9 +62,9 @@ class ContactMessage(Base):
     __tablename__ = "contact_messages"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    name: Mapped[str] = mapped_column(String(120), nullable=False)
-    email: Mapped[str] = mapped_column(String(255), nullable=False)
-    phone: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    name: Mapped[str] = mapped_column(ProtectedText, nullable=False)
+    email: Mapped[str] = mapped_column(ProtectedText, nullable=False)
+    phone: Mapped[Optional[str]] = mapped_column(ProtectedText, nullable=True)
     subject: Mapped[str] = mapped_column(String(160), nullable=False)
     message: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="new")
@@ -72,9 +75,11 @@ class NewsletterSubscriber(Base):
     """Optional newsletter subscriber list (active only when enabled by Admin)."""
 
     __tablename__ = "newsletter_subscribers"
+    __table_args__ = (Index("ix_newsletter_subscribers_email_hash", "email_hash"),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    email: Mapped[str] = mapped_column(ProtectedText, nullable=False)
+    email_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
 
 
@@ -111,3 +116,11 @@ class StoreSettings(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
     )
+
+
+@event.listens_for(NewsletterSubscriber, "before_insert")
+@event.listens_for(NewsletterSubscriber, "before_update")
+def _sync_newsletter_email_hash(_mapper, _connection, target: NewsletterSubscriber) -> None:
+    if target.email:
+        plain = decrypt_pii(target.email) or ""
+        target.email_hash = hash_lookup_key(plain, purpose="newsletter")

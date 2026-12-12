@@ -122,12 +122,27 @@ export function ShopPage() {
     setSearchParams(new URLSearchParams());
   };
 
+  const siteOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'http://localhost:5173';
+
   return (
     <>
       <SEOHead
         title="Shop Handmade Soaps"
         description="Browse all handmade soap bars by Karnatik Organics with INR pricing, weights, live stock availability, category filtering, and sorting."
         canonicalPath="/shop"
+        ogImage="/images/brand/og-preview.jpg"
+        ogImageAlt="Shop Karnatik Organics small-batch handmade soaps"
+        structuredData={{
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: 'Shop Handmade Soaps | Karnatik Organics',
+          url: `${siteOrigin}/shop`,
+          description:
+            'Browse small-batch handmade soaps crafted in Karnataka with transparent pricing and verified ingredients.',
+        }}
       />
 
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">

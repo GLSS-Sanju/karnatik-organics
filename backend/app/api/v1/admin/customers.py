@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import AdminPrincipal, require_csrf, require_permission, write_audit_log
@@ -38,17 +38,22 @@ def list_customers(
     )
     if is_active is not None:
         stmt = stmt.where(User.is_active.is_(is_active))
-    if search and search.strip():
-        term = f"%{search.strip()}%"
-        stmt = stmt.join(CustomerProfile, CustomerProfile.user_id == User.id).where(
-            or_(
-                User.email.ilike(term),
-                CustomerProfile.full_name.ilike(term),
-                CustomerProfile.mobile_number.ilike(term),
-            )
-        )
 
     users = db.execute(stmt).unique().scalars().all()
+    if search and search.strip():
+        term_lower = search.strip().lower()
+        users = [
+            u
+            for u in users
+            if term_lower in u.email.lower()
+            or (
+                u.customer_profile is not None
+                and (
+                    term_lower in u.customer_profile.full_name.lower()
+                    or term_lower in u.customer_profile.mobile_number.lower()
+                )
+            )
+        ]
     if not users:
         return []
 

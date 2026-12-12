@@ -68,8 +68,8 @@ export function AdminCustomersPage() {
           <h1 className="text-3xl font-bold">Customer Management</h1>
           <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
             <ShieldAlert className="h-4 w-4 text-[var(--brand-primary)]" />
-            Privacy Rule Enforced: Passwords, password hashes, reset tokens, and session secrets
-            are never exposed to administrators.
+            Cryptographic Privacy Enforced: Passwords use Argon2id hashes, login emails &amp;
+            tokens use HMAC-SHA256/SHA-256 digests, and PII is AES-128+HMAC encrypted at rest.
           </p>
         </div>
 

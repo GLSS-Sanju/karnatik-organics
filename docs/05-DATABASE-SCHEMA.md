@@ -44,9 +44,12 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
 
 ### 2.1 Identity, RBAC & Sessions
 
+*(Note: After Alembic migration `0002_crypto_credentials_pii`, sensitive identity and PII text fields use `ProtectedText` — encrypted at rest with Fernet AES-128-CBC + HMAC-SHA256 (`enc:v1:...`) — while searchable login credentials use keyed 64-char `HMAC-SHA256` lookup digests.)*
+
 1. **`users`**
    - `id` `UUID PK`
-   - `email` `VARCHAR(255) NOT NULL UNIQUE` (normalized lowercase, indexed)
+   - `email` `TEXT NOT NULL` (Fernet `enc:v1:...` ciphertext at rest)
+   - `email_hash` `VARCHAR(64) NOT NULL UNIQUE` (`HMAC-SHA256` blind-index lookup digest of normalized lowercase email, indexed `ix_users_email_hash`)
    - `password_hash` `VARCHAR(255) NOT NULL` (Argon2id hash; **never** serialized in any API schema)
    - `user_type` `VARCHAR(20) NOT NULL CHECK (user_type IN ('customer', 'admin'))`
    - `is_active` `BOOLEAN NOT NULL DEFAULT TRUE`
@@ -55,8 +58,9 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
 2. **`customer_profiles`**
    - `id` `UUID PK`
    - `user_id` `UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE`
-   - `full_name` `VARCHAR(120) NOT NULL`
-   - `mobile_number` `VARCHAR(20) NOT NULL`
+   - `full_name` `TEXT NOT NULL` (Fernet encrypted at rest)
+   - `mobile_number` `TEXT NOT NULL` (Fernet encrypted at rest)
+   - `mobile_hash` `VARCHAR(64) NULL` (`HMAC-SHA256` indexed lookup digest `ix_customer_profiles_mobile_hash`)
    - `terms_accepted_at` `TIMESTAMPTZ NOT NULL`
    - `created_at`, `updated_at` `TIMESTAMPTZ NOT NULL`
 
@@ -167,11 +171,11 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
 14. **`addresses`**
     - `id` `UUID PK`
     - `user_id` `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE` (indexed)
-    - `recipient_name` `VARCHAR(120) NOT NULL`
-    - `mobile_number` `VARCHAR(20) NOT NULL`
-    - `address_line1` `VARCHAR(255) NOT NULL`
-    - `address_line2` `VARCHAR(255) NULL`
-    - `landmark` `VARCHAR(150) NULL`
+    - `recipient_name` `TEXT NOT NULL` (Fernet encrypted at rest)
+    - `mobile_number` `TEXT NOT NULL` (Fernet encrypted at rest)
+    - `address_line1` `TEXT NOT NULL` (Fernet encrypted at rest)
+    - `address_line2` `TEXT NULL` (Fernet encrypted at rest)
+    - `landmark` `TEXT NULL` (Fernet encrypted at rest)
     - `city` `VARCHAR(100) NOT NULL`
     - `state` `VARCHAR(100) NOT NULL DEFAULT 'Karnataka'`
     - `postal_code` `VARCHAR(10) NOT NULL`
@@ -192,12 +196,12 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
 
 17. **`orders`**
     - `id` `UUID PK`
-    - `order_number` `VARCHAR(30) NOT NULL UNIQUE` (e.g., `KO-20261210-0001`, indexed)
+    - `order_number` `VARCHAR(30) NOT NULL UNIQUE` (e.g., `KO-20261210-A1B2C3`, indexed)
     - `user_id` `UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT` (indexed)
-    - `customer_name_snapshot` `VARCHAR(120) NOT NULL`
-    - `customer_email_snapshot` `VARCHAR(255) NOT NULL`
-    - `customer_mobile_snapshot` `VARCHAR(20) NOT NULL`
-    - `shipping_address_snapshot` `JSONB NOT NULL` (immutable snapshot of delivery address at purchase time)
+    - `customer_name_snapshot` `TEXT NOT NULL` (Fernet encrypted at rest)
+    - `customer_email_snapshot` `TEXT NOT NULL` (Fernet encrypted at rest)
+    - `customer_mobile_snapshot` `TEXT NOT NULL` (Fernet encrypted at rest)
+    - `shipping_address_snapshot` `JSONB / JSON NOT NULL` (Fernet-encrypted `{"_enc": ...}` snapshot of delivery address at purchase time via `ProtectedJSON`)
     - `subtotal_inr` `NUMERIC(10, 2) NOT NULL CHECK (subtotal_inr >= 0)`
     - `shipping_charge_inr` `NUMERIC(10, 2) NOT NULL CHECK (shipping_charge_inr >= 0)`
     - `total_inr` `NUMERIC(10, 2) NOT NULL CHECK (total_inr >= 0)`
@@ -263,9 +267,9 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
 
 23. **`contact_messages`**
     - `id` `UUID PK`
-    - `name` `VARCHAR(120) NOT NULL`
-    - `email` `VARCHAR(255) NOT NULL`
-    - `phone` `VARCHAR(20) NULL`
+    - `name` `TEXT NOT NULL` (Fernet encrypted at rest)
+    - `email` `TEXT NOT NULL` (Fernet encrypted at rest)
+    - `phone` `TEXT NULL` (Fernet encrypted at rest)
     - `subject` `VARCHAR(160) NOT NULL`
     - `message` `TEXT NOT NULL`
     - `status` `VARCHAR(20) NOT NULL DEFAULT 'new'`
@@ -273,7 +277,8 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
 
 24. **`newsletter_subscribers`** (used only if newsletter feature is enabled in `store_settings`)
     - `id` `UUID PK`
-    - `email` `VARCHAR(255) NOT NULL UNIQUE`
+    - `email` `TEXT NOT NULL` (Fernet encrypted at rest)
+    - `email_hash` `VARCHAR(64) NOT NULL UNIQUE` (`HMAC-SHA256` indexed digest `ix_newsletter_subscribers_email_hash`)
     - `created_at` `TIMESTAMPTZ NOT NULL`
 
 25. **`store_settings`**

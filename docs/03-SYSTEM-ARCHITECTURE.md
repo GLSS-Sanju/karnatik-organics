@@ -1,7 +1,7 @@
 # System Architecture & Self-Hosted Infrastructure — Karnatik Organics
 
-**Document Version:** 1.0  
-**Date:** 2026-12-10
+**Document Version:** 1.1  
+**Date:** 2026-12-12
 
 ---
 
@@ -10,16 +10,16 @@
 Karnatik Organics uses a **3-tier modular monolith** architecture hosted entirely on a single business-owned physical computer or server:
 
 1. **Presentation & Edge Tier (Nginx + React Static Bundle):**
-   - Nginx binds to TCP `80` (HTTP redirect or LAN HTTP) and `443` (HTTPS TLS).
-   - Serves the compiled React TypeScript bundle (`/var/www/karnatik/frontend/dist`) and safe uploaded product images (`/var/lib/karnatik/storage/products`) with strict security headers.
-   - Proxies `/api/*`, `/sitemap.xml`, and `/robots.txt` to FastAPI bound strictly to `127.0.0.1:8000`.
+   - Nginx binds to TCP `80` (HTTP redirect or LAN HTTP) and `443` (HTTPS TLS), with gzip compression enabled.
+   - Serves the compiled React TypeScript bundle (`/opt/karnatik-organics/frontend/dist`), cached `.webp`/`.jpg`/`.png` public assets (`/images/`), and safe uploaded product images (`/opt/karnatik-organics/storage/products`) with strict security headers.
+   - Proxies `/api/*`, `/sitemap.xml`, and `/robots.txt` to FastAPI bound strictly to `127.0.0.1:8000` (forwarding `X-Real-IP` and `X-Forwarded-Proto`).
 2. **Application Tier (FastAPI + Uvicorn/Gunicorn):**
-   - Stateless HTTP request workers backed by persistent PostgreSQL state (sessions, carts, inventory, orders, audit logs).
-   - Enforces authentication, RBAC, CSRF checks, rate limiting, input validation, file upload sanitization, and atomic database transactions.
-3. **Data & Storage Tier (Local PostgreSQL + Local Filesystem):**
-   - PostgreSQL listens **only on `127.0.0.1:5432`** (never `0.0.0.0`, never exposed through router or firewall).
+   - Stateless HTTP request workers backed by persistent MySQL/MariaDB or PostgreSQL state (sessions, carts, inventory, orders, audit logs).
+   - Enforces authentication via HMAC-SHA256 `email_hash` + Argon2id `password_hash`, Fernet PII encryption at rest (`ProtectedText`/`ProtectedJSON`), RBAC, CSRF checks, anti-spoofed rate limiting (`X-Real-IP` / rightmost `X-Forwarded-For`), input validation, Pillow upload sanitization, and atomic database transactions.
+3. **Data & Storage Tier (Local MySQL/PostgreSQL + Local Filesystem):**
+   - Database listens **only on `127.0.0.1`** (`3306` or `5432` — never `0.0.0.0`, never exposed through router or firewall).
    - Local storage directory sits **outside** web/code execution paths.
-   - Automated daily backup script dumps PostgreSQL (`pg_dump -Fc`) and archives `storage/` to local backup disk + optional attached USB/NAS drive.
+   - Automated daily backup script dumps PostgreSQL (`pg_dump -Fc`) or MySQL (`mysqldump`) and archives `storage/` to local backup disk + optional attached USB/NAS drive.
 
 ---
 
@@ -38,12 +38,12 @@ flowchart LR
 
     subgraph PhysicalServer["Business Physical Server (Ubuntu Server / Local Host)"]
         UFW["OS Firewall (UFW)<br/>Allow 80, 443, Hardened SSH"]
-        Nginx["Nginx Reverse Proxy & Static Server<br/>TLS Termination + Security Headers"]
-        StaticFE["React Production Build<br/>(/var/www/karnatik/dist)"]
-        MediaDir["Local Image Storage<br/>(/var/lib/karnatik/storage/products)"]
+        Nginx["Nginx Reverse Proxy & Static Server<br/>TLS Termination + Gzip + Security Headers"]
+        StaticFE["React Production Build<br/>(/opt/karnatik-organics/frontend/dist)"]
+        MediaDir["Local Image Storage<br/>(/opt/karnatik-organics/storage/products)"]
         FastAPI["FastAPI Application Server<br/>127.0.0.1:8000 (Internal Only)"]
-        PG["PostgreSQL 16 Database<br/>127.0.0.1:5432 (Internal Only)"]
-        Backup["Cron / Systemd Timer<br/>pg_dump + tar -> Local/USB Backup"]
+        DB["MySQL / MariaDB (3306) or PostgreSQL (5432)<br/>127.0.0.1 Only"]
+        Backup["Cron Backup Scripts<br/>pg_dump/mysqldump + tar -> Local/USB Backup"]
     end
 
     Cust -->|"HTTPS (443) or LAN HTTP"| Router
@@ -52,9 +52,9 @@ flowchart LR
     Nginx -->|"Static Assets"| StaticFE
     Nginx -->|"GET /media/products/* (nosniff)"| MediaDir
     Nginx -->|"Proxy /api/* -> 127.0.0.1:8000"| FastAPI
-    FastAPI -->|"Local TCP 127.0.0.1:5432"| PG
+    FastAPI -->|"Local TCP 127.0.0.1"| DB
     FastAPI -->|"Validated Image Writes"| MediaDir
-    PG --> Backup
+    DB --> Backup
     MediaDir --> Backup
 ```
 
@@ -70,18 +70,18 @@ sequenceDiagram
     actor C as Customer Browser
     participant N as Nginx
     participant API as FastAPI Auth Service
-    participant DB as PostgreSQL
+    participant DB as MySQL / PostgreSQL
     participant Mail as Optional SMTP
 
     C->>N: POST /api/v1/auth/register (Name, Email, Mobile, Password, T&C)
     N->>API: Forward over localhost + Origin check
-    API->>API: Validate strength + Argon2id hash password
-    API->>DB: INSERT users + customer_profiles (UNIQUE email)
+    API->>API: Validate strength + Argon2id hash password + HMAC email_hash + Fernet PII encrypt
+    API->>DB: INSERT users + customer_profiles (UNIQUE email_hash)
     DB-->>API: User created (role=customer)
     API-->>C: 201 Created (Safe user summary, no password hash)
 
     C->>N: POST /api/v1/auth/login (Email, Password, RememberMe)
-    API->>DB: Lookup user & verify Argon2id hash (constant-time)
+    API->>DB: Lookup email_hash (HMAC-SHA256) & verify Argon2id hash
     API->>DB: INSERT user_sessions (SHA-256 token hash, scope=customer, expiry)
     API-->>C: 200 OK + Set-Cookie ko_customer_session (HttpOnly, SameSite=Lax) + ko_csrf_token
 

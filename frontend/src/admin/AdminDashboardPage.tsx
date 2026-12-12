@@ -1,21 +1,100 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, IndianRupee, Package, ShoppingCart, Users } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Circle,
+  ExternalLink,
+  IndianRupee,
+  Package,
+  ShoppingCart,
+  Users,
+} from 'lucide-react';
 import { apiFetch, formatInr } from '../api/client';
 import { OrderStatusBadge } from '../components/OrderStatusBadge';
 import { SEOHead } from '../components/SEOHead';
-import type { DashboardData } from '../types';
+import { useAdminAuth } from '../context/AdminAuthContext';
+import { useStoreInfo } from '../context/StoreContext';
+import type { DashboardData, ProductSummary } from '../types';
 import { AdminLayout } from './AdminLayout';
 
 export function AdminDashboardPage() {
+  const { admin, hasPermission } = useAdminAuth();
+  const { storeInfo } = useStoreInfo();
   const [data, setData] = useState<DashboardData | null>(null);
+  const [products, setProducts] = useState<ProductSummary[]>([]);
   const [error, setError] = useState('');
 
   useEffect(() => {
     apiFetch<DashboardData>('/api/v1/admin/dashboard')
       .then(setData)
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load dashboard.'));
-  }, []);
+    if (hasPermission('products.read')) {
+      apiFetch<ProductSummary[]>('/api/v1/admin/products')
+        .then(setProducts)
+        .catch(() => setProducts([]));
+    }
+  }, [hasPermission]);
+
+  const placeholderCount = products.filter((p) => p.is_placeholder_data).length;
+  const checklistItems = [
+    {
+      id: 'store-contact',
+      label: 'Business email, phone, and address configured',
+      done: Boolean(
+        storeInfo.business_email?.trim() &&
+          storeInfo.business_phone?.trim() &&
+          storeInfo.business_address?.trim(),
+      ),
+      detail: storeInfo.business_phone || 'Missing verified store phone/email',
+      to: '/admin/settings',
+      actionLabel: 'Configure Store Info',
+    },
+    {
+      id: 'payment-ready',
+      label: 'At least one payment method enabled (COD or Manual UPI)',
+      done: Boolean(
+        storeInfo.cod_enabled || (storeInfo.upi_manual_enabled && storeInfo.upi_vpa?.trim()),
+      ),
+      detail: storeInfo.upi_manual_enabled
+        ? `UPI active${storeInfo.cod_enabled ? ' + COD' : ''}`
+        : storeInfo.cod_enabled
+          ? 'Cash on Delivery enabled'
+          : 'No payment option active',
+      to: '/admin/settings',
+      actionLabel: 'Review Payments',
+    },
+    {
+      id: 'catalog-verified',
+      label: 'Catalogue formulations & pricing finalized (no placeholder flags)',
+      done: products.length > 0 && placeholderCount === 0,
+      detail:
+        products.length === 0
+          ? 'Add or verify your handmade soap catalogue'
+          : placeholderCount > 0
+            ? `${placeholderCount} product(s) still marked as sample placeholder`
+            : `All ${products.length} products verified`,
+      to: '/admin/products',
+      actionLabel: 'Manage Products',
+    },
+    {
+      id: 'admin-2fa',
+      label: 'TOTP Two-Factor Authentication (2FA) enabled on your admin login',
+      done: Boolean(admin?.totp_enabled),
+      detail: admin?.totp_enabled ? '2FA protected' : 'Recommended before public launch',
+      to: '/admin/settings',
+      actionLabel: 'Setup 2FA',
+    },
+    {
+      id: 'seo-sitemap',
+      label: 'Dynamic sitemap.xml & SEO Open Graph preview published',
+      done: Boolean(storeInfo.business_name?.trim()),
+      detail: '/sitemap.xml serves live product & storefront URLs',
+      externalHref: '/sitemap.xml',
+      actionLabel: 'Inspect Sitemap',
+    },
+  ];
+  const completedChecklist = checklistItems.filter((item) => item.done).length;
 
   const maxRev = data
     ? Math.max(1, ...data.sales_overview.map((p) => Number.parseFloat(p.revenue_inr) || 0))
@@ -176,6 +255,70 @@ export function AdminDashboardPage() {
               </table>
             </div>
           </div>
+
+          {/* Live Onboarding & Store Readiness Checklist */}
+          <section className="card-surface p-6" aria-labelledby="onboarding-checklist-heading">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 id="onboarding-checklist-heading" className="text-xl font-bold">
+                  Store Onboarding &amp; Launch Checklist
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                  Live readiness checks derived directly from your store settings, catalogue, and
+                  administrator account.
+                </p>
+              </div>
+              <span className="rounded-full bg-[var(--accent-pastel)] px-3 py-1 text-xs font-bold text-[var(--brand-primary)]">
+                {completedChecklist} / {checklistItems.length} Complete
+              </span>
+            </div>
+
+            <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+              <div
+                className="h-full rounded-full bg-[var(--brand-primary)] transition-all duration-300"
+                style={{ width: `${Math.round((completedChecklist / checklistItems.length) * 100)}%` }}
+              />
+            </div>
+
+            <ul className="mt-5 divide-y divide-[var(--border-subtle)] text-sm">
+              {checklistItems.map((item) => (
+                <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="flex items-start gap-3">
+                    {item.done ? (
+                      <CheckCircle2
+                        className="mt-0.5 h-5 w-5 shrink-0 text-[var(--status-success)]"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Circle
+                        className="mt-0.5 h-5 w-5 shrink-0 text-[var(--text-muted)]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <div>
+                      <p className="font-semibold text-[var(--text-primary)]">{item.label}</p>
+                      <p className="text-xs text-[var(--text-muted)]">{item.detail}</p>
+                    </div>
+                  </div>
+                  {item.externalHref ? (
+                    <a
+                      href={item.externalHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-secondary shrink-0 px-3 py-1.5 text-xs"
+                    >
+                      <span>{item.actionLabel}</span>
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <Link to={item.to!} className="btn-secondary shrink-0 px-3 py-1.5 text-xs">
+                      {item.actionLabel}
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
       )}
     </AdminLayout>

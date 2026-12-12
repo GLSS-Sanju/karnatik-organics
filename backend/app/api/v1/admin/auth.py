@@ -27,6 +27,7 @@ from app.core.security import (
     encrypt_secret,
     generate_opaque_token,
     generate_totp_secret,
+    hash_lookup_key,
     hash_token,
     verify_password,
     verify_totp_code,
@@ -46,18 +47,19 @@ def admin_login(
 ) -> AdminMeOut:
     """Authenticate admin or staff account with strict rate limiting and optional TOTP."""
     ip = get_client_ip(request)
+    email_digest = hash_lookup_key(payload.email, purpose="email")
     rate_limiter.check("admin_login_ip", ip, max_requests=10, window_seconds=300)
-    rate_limiter.check("admin_login_acct", f"{ip}:{payload.email}", max_requests=5, window_seconds=300)
+    rate_limiter.check("admin_login_acct", f"{ip}:{email_digest[:16]}", max_requests=5, window_seconds=300)
 
     user = db.execute(
-        select(User).where(User.email == payload.email, User.user_type == "admin")
+        select(User).where(User.email_hash == email_digest, User.user_type == "admin")
     ).scalar_one_or_none()
     if not user or not verify_password(payload.password, user.password_hash):
         write_audit_log(
             db,
             action="admin.login_failed",
             resource_type="admin_auth",
-            details={"email": payload.email},
+            details={"email_hash": email_digest[:16]},
             request=request,
         )
         db.commit()

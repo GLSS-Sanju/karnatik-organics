@@ -23,6 +23,7 @@ from app.core.security import (
     CSRF_COOKIE,
     CUSTOMER_SESSION_COOKIE,
     generate_opaque_token,
+    hash_lookup_key,
     hash_password,
     hash_token,
     validate_password_strength,
@@ -89,7 +90,8 @@ def register_customer(
     if pw_error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=pw_error)
 
-    existing = db.execute(select(User).where(User.email == payload.email)).scalar_one_or_none()
+    email_digest = hash_lookup_key(payload.email, purpose="email")
+    existing = db.execute(select(User).where(User.email_hash == email_digest)).scalar_one_or_none()
     if existing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -98,6 +100,7 @@ def register_customer(
 
     user = User(
         email=payload.email,
+        email_hash=email_digest,
         password_hash=hash_password(payload.password),
         user_type="customer",
         is_active=True,
@@ -154,11 +157,12 @@ def login_customer(
 ) -> CustomerMeOut:
     """Authenticate customer and issue HttpOnly session cookie."""
     ip = get_client_ip(request)
+    email_digest = hash_lookup_key(payload.email, purpose="email")
     rate_limiter.check("customer_login_ip", ip, max_requests=20, window_seconds=300)
-    rate_limiter.check("customer_login_acct", f"{ip}:{payload.email}", max_requests=6, window_seconds=300)
+    rate_limiter.check("customer_login_acct", f"{ip}:{email_digest[:16]}", max_requests=6, window_seconds=300)
 
     user = db.execute(
-        select(User).where(User.email == payload.email, User.user_type == "customer")
+        select(User).where(User.email_hash == email_digest, User.user_type == "customer")
     ).scalar_one_or_none()
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(
@@ -266,9 +270,10 @@ def forgot_password(
     rate_limiter.check("forgot_password", ip, max_requests=5, window_seconds=300)
 
     settings = get_settings()
+    email_digest = hash_lookup_key(payload.email, purpose="email")
     user = db.execute(
         select(User).where(
-            User.email == payload.email,
+            User.email_hash == email_digest,
             User.user_type == "customer",
             User.is_active.is_(True),
         )

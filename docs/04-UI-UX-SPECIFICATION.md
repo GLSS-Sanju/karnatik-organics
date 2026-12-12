@@ -1,30 +1,32 @@
 # UI/UX Design Specification — Karnatik Organics
 
-**Document Version:** 1.0  
-**Date:** 2026-12-10
+**Document Version:** 1.1  
+**Date:** 2026-12-12
 
 ---
 
 ## 1. Brand & Visual Direction
 
-**Aesthetic Tone:** Botanical, grounded, calm, handcrafted, trustworthy.  
-> **Note on Visual Assets:** Because no reference website screenshots or real soap photographs were provided in the workspace, this specification defines an original visual design system built around Karnataka botanicals and clean apothecary minimalism. Initial product imagery uses clearly marked `[SAMPLE PLACEHOLDER]` local SVG botanical soap cards until real studio/product photographs are uploaded via `/admin/products`.
+**Aesthetic Tone:** Botanical, grounded, calm, handcrafted, trustworthy (`Feel the real. Be the real.`).  
+> **Visual Assets & Photography:** Uses verified Karnatik Organic Cosmetics soap packaging photography (`/images/products/*.jpg`/`.png` with `.webp` `<picture>` sources), sunlit botanical hero & craft scenes (`/images/brand/*.webp`), `og-preview.jpg` (`1200×630`), and inline botanical SVG accents (`BotanicalOrnaments.tsx`). Initial product records carry `is_placeholder_data` only where prices/formulations await business confirmation via `/admin/products`.
 
-### 1.1 Color Palette (Light & Dark Modes)
+### 1.1 Color Palette (Light & Dark Modes from `tokens.css`)
 
 | Token | Light Mode Hex | Dark Mode Hex | Usage |
 |---|---|---|---|
-| `--bg-primary` | `#FAF7F2` (Warm Cream) | `#121814` (Deep Pine Night) | Main page background |
-| `--bg-surface` | `#FFFFFF` (Crisp Ivory) | `#1B241E` (Moss Slate) | Cards, modals, checkout summary |
-| `--bg-subtle` | `#EFE9DD` (Natural Beige) | `#232F27` (Muted Canopy) | Highlight sections, ingredient pills, footer |
-| `--brand-primary` | `#234D32` (Forest Green) | `#5FA878` (Sage Mint) | Primary CTAs, active nav, headings accent |
-| `--brand-hover` | `#193824` | `#74BC8D` | Button hover states |
-| `--accent-earth` | `#9C6644` (Terracotta Earth) | `#C78E6B` (Warm Clay) | Badges, artisan highlights, secondary tags |
-| `--accent-pastel` | `#DCE8DC` (Soft Botanical Pastel) | `#263B2D` | Trust badges, soft callout banners |
-| `--text-primary` | `#1E241E` (Charcoal Bark) | `#F3F1EB` (Soft Cream) | Body copy, headings |
-| `--text-muted` | `#5C655D` | `#A7B2A8` | Subtitles, metadata, weights |
-| `--border-subtle` | `#DFD8CA` | `#2E3B32` | Card borders, table dividers |
-| `--status-success` | `#2E6F40` | `#52B788` | In stock, delivered, success toasts |
+| `--bg-primary` | `#F8F5EB` (Cream) | `#111914` (Deep Pine) | Main page background |
+| `--bg-surface` | `#FFFDF6` (Ivory) | `#18231C` (Forest Night) | Cards, modals, checkout summary |
+| `--bg-subtle` | `#EDE8D7` (Natural Sand) | `#202E25` (Muted Canopy) | Highlight sections, why-choose strip |
+| `--brand-primary` | `#183D27` (Forest Green) | `#66B07F` (Sage Mint) | Primary CTAs, active nav, headings accent |
+| `--brand-hover` | `#214B32` (Deep Green) | `#7DC395` | Button hover states |
+| `--accent-sage` | `#A8B99A` (Sage Green) | `#4B6352` | Botanical sprigs, dividers |
+| `--accent-gold` | `#C6A65B` (Muted Gold) | `#D4B46A` | Rings, stars, call pill borders |
+| `--accent-earth` | `#8F6538` (Warm Earth) | `#CE9972` | Secondary category labels |
+| `--accent-pastel` | `#E2EAD9` (Soft Botanical Pastel) | `#23382A` | Trust badges, callout panels |
+| `--text-primary` | `#16261C` (Deep Charcoal) | `#F5F2E8` (Soft Cream) | Body copy, headings |
+| `--text-muted` | `#526155` | `#A9B5AA` | Subtitles, metadata, weights |
+| `--border-subtle` | `#DDD6C3` | `#2B3B30` | Card borders, table dividers |
+| `--status-success` | `#214B32` | `#52B788` | In stock, delivered, success toasts |
 | `--status-warning` | `#B76E1D` | `#E09F3E` | Low stock, pending verification |
 | `--status-danger` | `#A63434` | `#E06C6C` | Out of stock, errors, cancellation |
 
@@ -38,26 +40,23 @@
 ## 2. Storefront Page Inventory & Structure (14+ Pages)
 
 ### Navigation Chrome
-- **Sticky Header:** Brand logo (`Karnatik Organics`), Links (`Home`, `Shop`, `Ingredients`, `About`, `Contact`), Inline/Expandable Search Bar, Dark Mode Toggle (`Sun`/`Moon`), Cart Button with live badge count, Account Menu (`Login` / `Register` or `My Account` + `Logout`), Mobile Drawer menu (`< 768px`).
-- **Footer:** Brand mission snippet, Quick Links (`Shop`, `About`, `Ingredients`, `Contact`, `Terms`, `Privacy`), Business Contact Info (from live Store Settings), Optional Newsletter form (only rendered if enabled in Settings), Back-to-Top floating/footer button, Dynamic Copyright year.
+- **Announcement Strip:** Forest-green slim banner displaying `"Discover the goodness of nature with our handmade organic soaps."` and a one-tap `Call Us: +91-7899898719` (`tel:`) badge gated on `storeInfo.business_phone`.
+- **Sticky Header:** Brand logo (`Karnatik Organics` + `Feel the real. Be the real.`), Links (`Home`, `Shop`, `Ingredients`, `About`, `Contact`), Search Bar, Dark Mode Toggle (`Sun`/`Moon`), Cart Button with live badge count, Account Menu (`Login` / `Register` or `My Account` + `Logout`), Mobile Drawer menu (`< 768px` including one-tap `Call Us`).
+- **Floating Quick Actions:** Fixed bottom-right `Call Us` button (opposite bottom-left `Back to top` button).
+- **Footer:** Forest-green footer with brand mission, Quick Links (`Home`, `Shop`, `Ingredients`, `About`, `Contact`, `Sitemap`), Customer Support links, live Business Contact Info, conditional Newsletter subscription (`newsletter_enabled`), and dynamic Copyright year.
 
 ### Page Breakdown
 
 1. **`/` — Home Page**
-   - Hero Banner: Headline, subheadline, "Shop Now" button (`/shop`), "Explore Ingredients" secondary link, hero botanical soap visual (clearly labeled sample placeholder until real photo uploaded).
-   - Featured Soaps Grid (top active items from API).
-   - Best-Selling Soaps section (driven by live order volume or featured flags).
-   - "Why Choose Karnatik Organics?" 4-pillar grid (Handmade Small-Batch, Transparent Ingredients, Locally Crafted in Karnataka, Zero Harsh Additives—framed as editable brand highlights without unverified regulatory claims).
-   - Handmade Soap Process & Natural Ingredients preview cards.
-   - Customer Testimonials (live approved DB reviews; clean empty-state card if none published yet).
-   - Interactive FAQ Accordion (accessible `aria-expanded`, keyboard Enter/Space support).
-   - Optional Newsletter Subscription (visible only when `newsletter_enabled = true`).
+   - Hero Banner: Split botanical hero (`Give Your Skin The Real Soap.`, `Shop Now` button, `Explore Ingredients` link, preloaded WebP collection banner + backlit botanical backdrop).
+   - Featured Soaps Grid (5-column desktop / 2-column mobile grid with distinct pastel stages matching each soap variant) & Best-Selling Soaps section.
+   - "Why Choose Karnatik Organics?" 5-pillar strip (`Cold-Pressed Oils`, `Small-Batch Control`, `Gentle Cleansing`, `Clean Formulation`, `Real Oils & Butters`).
+   - "Pure Care, Naturally" Brand Story editorial split with botanical photography + **Customer Voices** card (showing approved DB reviews or explicit verification standard).
+   - Interactive FAQ Accordion with one-tap `Call Us` support CTA + Trust Strip & Quality Badges.
 
 2. **`/shop` — Shop / Products Page**
-   - Search bar (`q`), Category filter pills/dropdown, Price Sort (`Featured`, `Price: Low to High`, `Price: High to Low`, `Newest`).
-   - Responsive product grid (`1 col` mobile, `2 cols` tablet, `3-4 cols` desktop).
-   - Product Card: Image (`loading="lazy"`), Stock badge (`In Stock`, `Low Stock`, `Out of Stock`), Name, Weight (`e.g. 100g`), Short description, Price (`₹...`), **Add to Cart** & **Buy Now** buttons.
-   - Clean Empty State when filters return 0 results with "Reset Filters" button.
+   - Search bar (`search`), Category filter, Min/Max Price (INR) range filter, In-Stock Only checkbox, Price/Newest/Featured Sorting, and pagination (`page` / `page_size`).
+   - Responsive product cards with `<picture>` `.webp` images (`loading="lazy"`), stock badge, weight, pastel botanical backing, **Add to Cart** & **Buy Now** actions.
 
 3. **`/products/:slug` — Product Details Page**
    - Breadcrumb (`Home / Shop / Product Name` with BreadcrumbList schema).
@@ -119,13 +118,14 @@
 
 Completely separate layout shell (`AdminLayout`) with dark/light theme support, fixed collapsible sidebar, top bar displaying admin name + role + logout button, and strictly guarded routes:
 - `/admin/login`: Clean dedicated login page (+ TOTP input step if MFA enabled).
-- `/admin/dashboard`: 6 KPI cards + Daily/Monthly Revenue SVG Chart + Order Status distribution + Low-Stock Alert panel + Recent Orders table.
-- `/admin/customers`: Searchable table (ID, Name, Email, Mobile, Joined Date, Status badge, Order Count), slide-over/modal Customer Order History viewer, Activate/Suspend confirmation modal. Zero password/token fields anywhere.
-- `/admin/products`: Searchable product table + Create/Edit Product Drawer/Modal + Multi-Image Upload & Reorder manager + Delete Confirmation Modal + Active/Inactive toggle.
-- `/admin/orders`: Filterable orders table + Order Detail Modal (items, address, payment status update, delivery status transition dropdown with note, status history timeline).
+- `/admin/dashboard`: 4 KPI summary cards + 14-Day Revenue Chart + Low-Stock Alert panel + Recent Orders table + live **Store Onboarding & Launch Checklist**.
+- `/admin/customers`: Searchable table (ID, Name, Email, Mobile, Joined Date, Status badge, Order Count), Customer Order History modal, Activate/Suspend confirmation modal, and cryptographic storage notice. Zero password/token fields anywhere.
+- `/admin/products`: Product table + Create/Edit Product Drawer/Modal + Category creation + Multi-Image Upload & Reorder manager + Customer Review Moderation panel (approve/hide reviews).
+- `/admin/orders`: Filterable orders table + Order Detail Modal (items, address, payment status verification, delivery status transition dropdown with note, status history timeline).
 - `/admin/inventory`: Stock levels overview with Low-Stock / Out-of-Stock filter tabs + Stock Adjustment modal (positive/negative delta + reason) + Inventory Transaction ledger table.
-- `/admin/reports`: Date-range picker + Period grouping (Daily/Weekly/Monthly) + Product-wise & Best-Seller tables + **Export CSV** and **Export Excel (.xlsx)** buttons.
-- `/admin/settings`: Tabbed configuration for Store Info, Shipping & Payment toggles, Optional SMTP/Maps/Newsletter status, Admin 2FA TOTP setup QR, and Security Audit Logs viewer.
+- `/admin/reports`: Period toggle (Daily/Weekly/Monthly) + Product-wise & Best-Seller tables + CSV & Excel (`.xlsx`) downloads for **Sales**, **Orders**, and **Customers**.
+- `/admin/audit-logs`: Searchable security & administrative audit trail viewer (`audit.read` permission).
+- `/admin/settings`: Store Info, Shipping & Payment toggles, Optional SMTP/Maps/Newsletter status, Submitted Contact Messages inbox, and Admin 2FA TOTP setup/disable controls.
 
 ---
 

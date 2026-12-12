@@ -122,30 +122,56 @@ export function ProductDetailPage() {
     }
   };
 
-  const structuredSchemas = [
+  const siteOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'http://localhost:5173';
+  const productImageUrl = activeImage
+    ? activeImage.startsWith('http')
+      ? activeImage
+      : `${siteOrigin}${activeImage}`
+    : `${siteOrigin}/images/brand/og-preview.jpg`;
+
+  const structuredSchemas: Array<Record<string, unknown>> = [
     {
       '@context': 'https://schema.org',
       '@type': 'Product',
       name: product.name,
       sku: product.sku,
+      image: [productImageUrl],
       description: product.short_description,
       brand: { '@type': 'Brand', name: 'Karnatik Organics' },
       offers: {
         '@type': 'Offer',
+        url: `${siteOrigin}/products/${product.slug}`,
         priceCurrency: 'INR',
         price: product.price_inr,
         availability: outOfStock
           ? 'https://schema.org/OutOfStock'
           : 'https://schema.org/InStock',
       },
+      ...(product.average_rating !== null && product.review_count > 0
+        ? {
+            aggregateRating: {
+              '@type': 'AggregateRating',
+              ratingValue: product.average_rating,
+              reviewCount: product.review_count,
+            },
+          }
+        : {}),
     },
     {
       '@context': 'https://schema.org',
       '@type': 'BreadcrumbList',
       itemListElement: [
-        { '@type': 'ListItem', position: 1, name: 'Home', item: '/' },
-        { '@type': 'ListItem', position: 2, name: 'Shop', item: '/shop' },
-        { '@type': 'ListItem', position: 3, name: product.name, item: `/products/${product.slug}` },
+        { '@type': 'ListItem', position: 1, name: 'Home', item: `${siteOrigin}/` },
+        { '@type': 'ListItem', position: 2, name: 'Shop', item: `${siteOrigin}/shop` },
+        {
+          '@type': 'ListItem',
+          position: 3,
+          name: product.name,
+          item: `${siteOrigin}/products/${product.slug}`,
+        },
       ],
     },
   ];
@@ -157,7 +183,8 @@ export function ProductDetailPage() {
         description={product.short_description}
         canonicalPath={`/products/${product.slug}`}
         ogType="product"
-        ogImage={activeImage}
+        ogImage={activeImage || '/images/brand/og-preview.jpg'}
+        ogImageAlt={`${product.name} (${product.weight_grams}g) — Karnatik Organics handmade soap`}
         structuredData={structuredSchemas}
       />
 
@@ -182,6 +209,8 @@ export function ProductDetailPage() {
               <img
                 src={activeImage}
                 alt={product.name}
+                width={768}
+                height={768}
                 className="aspect-square w-full object-contain drop-shadow-sm transition-transform duration-500 hover:scale-[1.03]"
               />
             </div>
@@ -201,6 +230,8 @@ export function ProductDetailPage() {
                     <img
                       src={img.file_path}
                       alt={img.alt_text}
+                      width={96}
+                      height={80}
                       className="h-full w-full bg-[var(--bg-subtle)] object-contain p-1"
                     />
                   </button>

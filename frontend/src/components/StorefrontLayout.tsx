@@ -404,6 +404,11 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
                   Contact Us
                 </Link>
               </li>
+              <li>
+                <a href="/sitemap.xml" className="transition-colors hover:text-[#FFFDF6]">
+                  Sitemap
+                </a>
+              </li>
             </ul>
           </div>
 

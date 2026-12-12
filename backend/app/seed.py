@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import session_scope
-from app.core.security import hash_password, validate_password_strength
+from app.core.security import hash_lookup_key, hash_password, validate_password_strength
 from app.models.operations import StoreSettings
 from app.models.product import (
     Category,
@@ -335,10 +335,12 @@ def seed_database(db: Session, *, create_bootstrap_admin: bool = True) -> None:
             pw_err = validate_password_strength(pwd, email=email)
             if pw_err:
                 raise ValueError(f"BOOTSTRAP_ADMIN_PASSWORD rejected: {pw_err}")
-            existing_user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
+            email_digest = hash_lookup_key(email, purpose="email")
+            existing_user = db.execute(select(User).where(User.email_hash == email_digest)).scalar_one_or_none()
             if not existing_user:
                 user = User(
                     email=email,
+                    email_hash=email_digest,
                     password_hash=hash_password(pwd),
                     user_type="admin",
                     is_active=True,

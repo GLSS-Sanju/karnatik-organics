@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -128,9 +128,10 @@ describe('Karnatik Organics Multi-Page Routing & UI', () => {
     expect(
       screen.getByRole('heading', { name: /Give your Skin The Real Soap\./i })
     ).toBeInTheDocument();
-    expect(
-      screen.getByAltText(/Karnatik Organics quality badges: 100% Organic/i)
-    ).toBeInTheDocument();
+    const badgesImg = screen.getByAltText(/Karnatik Organics quality badges: 100% Organic/i);
+    expect(badgesImg).toBeInTheDocument();
+    expect(badgesImg).toHaveAttribute('width', '652');
+    expect(badgesImg).toHaveAttribute('height', '120');
     const matches = await screen.findAllByText('Coconut Radiance');
     expect(matches.length).toBeGreaterThanOrEqual(1);
   });
@@ -379,5 +380,134 @@ describe('Karnatik Organics Multi-Page Routing & UI', () => {
     expect(
       await screen.findByRole('heading', { name: /Administrator Console/i })
     ).toBeInTheDocument();
+  });
+
+  it('populates Open Graph preview, Twitter Card, and FAQ/WebSite JSON-LD SEO tags', async () => {
+    renderAt('/');
+    await waitFor(() => {
+      const ogImage = document.querySelector('meta[property="og:image"]');
+      expect(ogImage).not.toBeNull();
+      expect(ogImage?.getAttribute('content')).toContain('/images/brand/og-preview.jpg');
+
+      const twitterCard = document.querySelector('meta[name="twitter:card"]');
+      expect(twitterCard?.getAttribute('content')).toBe('summary_large_image');
+    });
+
+    const ldScripts = Array.from(
+      document.querySelectorAll('script[type="application/ld+json"]')
+    ).map((el) => el.textContent || '');
+    expect(ldScripts.some((txt) => txt.includes('"FAQPage"') && txt.includes('"SearchAction"'))).toBe(
+      true
+    );
+
+    const footerSitemap = screen.getByRole('link', { name: /^Sitemap$/i });
+    expect(footerSitemap).toHaveAttribute('href', '/sitemap.xml');
+  });
+
+  it('renders live Store Onboarding & Launch Checklist on Admin Dashboard', async () => {
+    window.history.pushState({}, '', '/admin/dashboard');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/api/v1/public/store-info')) {
+          return new Response(
+            JSON.stringify({
+              business_name: 'Karnatik Organics',
+              business_email: 'Karnatikorganics@gmail.com',
+              business_phone: '+91-7899898719',
+              whatsapp_number: '+91-7899898719',
+              business_address: 'Shivamogga, Karnataka',
+              shipping_fee_inr: '60.00',
+              free_shipping_threshold_inr: '799.00',
+              cod_enabled: true,
+              upi_manual_enabled: false,
+              upi_vpa: '',
+              upi_payee_name: 'Karnatik Organics',
+              newsletter_enabled: false,
+              google_maps_embed_url: '',
+              payment_gateway_enabled: false,
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes('/api/v1/admin/auth/session')) {
+          return new Response(
+            JSON.stringify({
+              authenticated: true,
+              admin: {
+                id: '00000000-0000-0000-0000-000000000099',
+                email: 'owner@karnatik.test',
+                display_name: 'Owner',
+                role_name: 'super_admin',
+                permissions: ['reports.read', 'products.read', 'settings.manage'],
+                totp_enabled: false,
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes('/api/v1/admin/dashboard')) {
+          return new Response(
+            JSON.stringify({
+              total_revenue_inr: '1200.00',
+              total_orders: 3,
+              pending_orders: 1,
+              completed_orders: 2,
+              cancelled_orders: 0,
+              total_customers: 2,
+              total_products: 1,
+              low_stock_count: 0,
+              low_stock_products: [],
+              recent_orders: [],
+              sales_overview: [],
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes('/api/v1/admin/products')) {
+          return new Response(
+            JSON.stringify([
+              {
+                id: '00000000-0000-0000-0000-000000000001',
+                sku: 'KO-SOAP-001',
+                name: 'Coconut Radiance',
+                slug: 'coconut-radiance',
+                short_description: 'Handmade soap',
+                price_inr: '199.00',
+                weight_grams: 100,
+                category_id: '00000000-0000-0000-0000-000000000010',
+                category_name: 'Handmade Soaps',
+                is_featured: true,
+                is_bestseller: true,
+                is_active: true,
+                is_placeholder_data: true,
+                available_quantity: 25,
+                stock_status: 'in_stock',
+                primary_image: '/images/products/coconut-radiance.jpg',
+                ingredients: 'Coconut oil',
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              },
+            ]),
+            { status: 200 }
+          );
+        }
+        return new Response(JSON.stringify({ authenticated: false, user: null }), { status: 200 });
+      })
+    );
+
+    try {
+      renderAt('/admin/dashboard');
+      expect(
+        await screen.findByRole('heading', { name: /Store Onboarding & Launch Checklist/i })
+      ).toBeInTheDocument();
+      expect(await screen.findByText(/3 \/ 5 Complete/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/1 product\(s\) still marked as sample placeholder/i)
+      ).toBeInTheDocument();
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
   });
 });

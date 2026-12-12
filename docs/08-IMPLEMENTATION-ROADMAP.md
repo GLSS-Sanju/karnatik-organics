@@ -1,7 +1,7 @@
 # Implementation Roadmap — Karnatik Organics (Milestones 1–14)
 
-**Document Version:** 1.0  
-**Date:** 2026-12-10  
+**Document Version:** 1.1  
+**Date:** 2026-12-12  
 **Rule:** Each milestone builds strictly on verified prior milestones and concludes with clear acceptance criteria.
 
 ---
@@ -77,3 +77,9 @@
 - **Deliverables:** Full automated unit/integration/E2E journey execution logs, actual test output summary, verified feature inventory, known limitations, and unverified items disclosure.
 - **Acceptance Criteria:**
   - All runnable automated tests execute cleanly after the final edit with real observed output reported honestly.
+
+## Milestone 15: Post-Audit Hardening, SEO/OG, Onboarding & Cryptographic PII Upgrade
+- **Deliverables:** Reverse-proxy IP anti-spoofing (`rate_limit.py`), `1200×630` Open Graph social banner (`og-preview.jpg`), static + dynamic Twitter/OG/JSON-LD SEO metadata, rich `/sitemap.xml` with categories & `<image:image>` tags, live Admin Dashboard Store Onboarding Checklist + `docs/ONBOARDING-CHECKLIST.md`, one-tap `Call Us` controls, and Alembic `0002_crypto_credentials_pii` (`HMAC-SHA256` lookup hashes + Fernet `ProtectedText`/`ProtectedJSON` encryption at rest).
+- **Acceptance Criteria:**
+  - Raw database assertions prove zero plaintext passwords, emails, names, phone numbers, or street addresses in DB rows (`test_auth_and_isolation.py`).
+  - Full backend pytest, TypeScript build, Vite production build, and Vitest suites pass cleanly after all changes.
