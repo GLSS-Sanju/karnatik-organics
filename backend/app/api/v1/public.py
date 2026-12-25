@@ -1,5 +1,6 @@
 """Public store metadata, contact form, newsletter, health, and SEO endpoints."""
 
+import os
 from decimal import Decimal
 from typing import List
 from xml.sax.saxutils import escape
@@ -563,10 +564,22 @@ def subscribe_newsletter(
     return {"message": "Subscribed successfully."}
 
 
+def _resolve_public_base_url() -> str:
+    """Resolve public storefront origin safely without leaking localhost on Vercel."""
+    configured = get_settings().public_base_url.strip().rstrip("/")
+    is_localhost = "localhost" in configured.lower() or "127.0.0.1" in configured
+    if os.getenv("VERCEL") == "1" and (not configured or is_localhost):
+        for env_key in ("VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_BRANCH_URL", "VERCEL_URL"):
+            env_host = os.getenv(env_key, "").strip().rstrip("/")
+            if env_host:
+                return env_host if env_host.startswith(("http://", "https://")) else f"https://{env_host}"
+    return configured
+
+
 @router.get("/seo/sitemap.xml")
 def get_sitemap_xml(db: Session = Depends(get_db)) -> Response:
     """Generate dynamic XML sitemap for static pages, categories, and active products with images."""
-    base_url = get_settings().public_base_url.rstrip("/")
+    base_url = _resolve_public_base_url()
     static_routes = [
         ("/", "weekly", "1.0"),
         ("/shop", "daily", "0.9"),
@@ -646,7 +659,7 @@ def get_sitemap_xml(db: Session = Depends(get_db)) -> Response:
 @router.get("/seo/robots.txt")
 def get_robots_txt() -> Response:
     """Serve robots.txt disallowing admin, account, checkout, and API endpoints."""
-    base_url = get_settings().public_base_url.rstrip("/")
+    base_url = _resolve_public_base_url()
     body = (
         "User-agent: *\n"
         "Allow: /\n"

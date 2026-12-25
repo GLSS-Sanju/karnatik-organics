@@ -222,7 +222,7 @@ export function HomePage() {
   const siteOrigin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
-      : 'http://localhost:5173';
+      : 'https://karnatik-organics-s1ql.vercel.app';
 
   const homeSchemas = [
     {
@@ -269,7 +269,7 @@ export function HomePage() {
     <>
       <SEOHead
         title="Karnatik Organics — Feel the real. Be the real."
-        description="Give your skin the real soap. Nature in every bar. A ritual in every day. Small-batch handmade soaps crafted in Karnataka with coconut oil, rich butters, mineral clays, and botanicals."
+        description="Give your skin the real soap. Karnatik Organics crafts small-batch handmade soaps in Karnataka with cold-pressed coconut oil, rich butters & botanicals."
         canonicalPath="/"
         ogImage="/images/brand/og-preview.jpg"
         ogImageAlt="Karnatik Organics small-batch handmade soap collection crafted in Karnataka, India"

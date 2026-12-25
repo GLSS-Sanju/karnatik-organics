@@ -125,7 +125,7 @@ export function ShopPage() {
   const siteOrigin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
-      : 'http://localhost:5173';
+      : 'https://karnatik-organics-s1ql.vercel.app';
 
   return (
     <>

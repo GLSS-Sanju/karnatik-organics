@@ -28,9 +28,12 @@ export function SEOHead({
   const origin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
-      : 'http://localhost:5173';
-  const canonicalUrl = `${origin}${canonicalPath}`;
-  const fullImage = ogImage.startsWith('http') ? ogImage : `${origin}${ogImage}`;
+      : 'https://karnatik-organics-s1ql.vercel.app';
+  const normalizedPath = canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`;
+  const canonicalUrl = `${origin}${normalizedPath}`;
+  const fullImage = ogImage.startsWith('http')
+    ? ogImage
+    : `${origin}${ogImage.startsWith('/') ? ogImage : `/${ogImage}`}`;
   const isDefaultBanner = ogImage === DEFAULT_OG_IMAGE;
   const fullTitle = title.includes('Karnatik Organics')
     ? title

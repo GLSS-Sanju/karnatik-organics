@@ -79,6 +79,7 @@ export function RegisterPage() {
         title="Customer Registration"
         description="Create your Karnatik Organics customer account to place orders and track handmade soap deliveries."
         canonicalPath="/register"
+        noIndex
       />
 
       <div className="mx-auto max-w-lg px-4 py-12 sm:px-6">

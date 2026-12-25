@@ -135,7 +135,7 @@ export function ProductDetailPage() {
   const siteOrigin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
-      : 'http://localhost:5173';
+      : 'https://karnatik-organics-s1ql.vercel.app';
   const productImageUrl = activeImage
     ? activeImage.startsWith('http')
       ? activeImage

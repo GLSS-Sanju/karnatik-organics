@@ -18,6 +18,7 @@ export function LoginPage() {
         title="Customer Login"
         description="Sign in to your Karnatik Organics customer account to manage orders and track deliveries."
         canonicalPath="/login"
+        noIndex
       />
 
       <div className="mx-auto max-w-md px-4 py-12 sm:px-6">
