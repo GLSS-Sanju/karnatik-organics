@@ -929,7 +929,7 @@ describe('Karnatik Organics Multi-Page Routing & UI', () => {
     const trackView = renderAt('/orders/KO-2026-OTP1/track');
     expect(await screen.findByText('15% OFF')).toBeInTheDocument();
     expect(screen.getByText('Monsoon Glow Sale')).toBeInTheDocument();
-    expect(screen.getByText('GLOW15')).toBeInTheDocument();
+    expect(screen.queryByText('GLOW15')).not.toBeInTheDocument();
     expect(await screen.findByText('739204')).toBeInTheDocument();
     trackView.unmount();
 

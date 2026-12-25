@@ -1,14 +1,16 @@
 """Customer checkout, order history, order tracking, and cancellation endpoints."""
 
 import re
+import uuid
 from decimal import Decimal
-from typing import List
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_customer, require_csrf
+from app.core.cache import public_cache
 from app.core.database import get_db
 from app.core.rate_limit import get_client_ip, rate_limiter
 from app.models.order import InventoryReservation, Order, OrderItem
@@ -244,9 +246,38 @@ def checkout_order(
     customer: User = Depends(get_current_customer),
     db: Session = Depends(get_db),
 ) -> OrderDetailOut:
-    """Place an order atomically with server-verified pricing and stock locks."""
+    """Place an order atomically with server-verified pricing, stock locks, and idempotency."""
     rate_limiter.check("checkout", get_client_ip(request), max_requests=10, window_seconds=120)
+
+    raw_idemp = (request.headers.get("X-Idempotency-Key") or "").strip()
+    idemp_key: Optional[str] = None
+    if raw_idemp and re.fullmatch(r"[A-Za-z0-9_-]{8,100}", raw_idemp):
+        idemp_key = f"idemp:checkout:{customer.id}:{raw_idemp}"
+        cached = public_cache.get_json(idemp_key)
+        if cached and cached.get("order_id"):
+            try:
+                existing_id = uuid.UUID(str(cached["order_id"]))
+                existing_loaded = (
+                    db.execute(
+                        select(Order)
+                        .options(
+                            joinedload(Order.items),
+                            joinedload(Order.payments),
+                            joinedload(Order.status_history),
+                        )
+                        .where(Order.id == existing_id, Order.user_id == customer.id)
+                    )
+                    .unique()
+                    .scalar_one_or_none()
+                )
+                if existing_loaded:
+                    return serialize_order_detail(existing_loaded, include_customer_otp=True)
+            except (ValueError, TypeError):
+                pass
+
     order = place_order_transaction(db, customer, payload)
+    if idemp_key:
+        public_cache.set_json(idemp_key, {"order_id": str(order.id)}, ttl_seconds=900)
     loaded = (
         db.execute(
             select(Order)

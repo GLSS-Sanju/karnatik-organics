@@ -19,7 +19,9 @@ from app.core.rate_limit import get_client_ip, rate_limiter
 from app.core.security import hash_lookup_key
 from app.models.festival import FestivalTheme
 from app.models.homepage import HomeBanner, HomeVideo, TickerItem
+from app.models.page import CustomPage
 from app.schemas.festival import PublicFestivalThemeOut
+from app.schemas.page import PublicCustomPageOut, PublicPageMenuItemOut
 from app.models.operations import ContactMessage, NewsletterSubscriber
 from app.models.order import Coupon
 from app.models.product import Category, Product
@@ -136,7 +138,7 @@ def get_public_offers(db: Session = Depends(get_db)) -> List[PromotedOfferOut]:
                 continue
         offers.append(
             PromotedOfferOut(
-                code=c.code,
+                id=c.id,
                 description=c.description,
                 discount_mode=c.discount_mode,
                 discount_percent=Decimal(c.discount_percent),
@@ -169,6 +171,90 @@ def _is_coupon_publicly_eligible(coupon: Coupon, now) -> bool:
     if coupon.max_redemptions is not None and coupon.redemptions_count >= coupon.max_redemptions:
         return False
     return True
+
+
+@router.get("/public/pages/menu", response_model=List[PublicPageMenuItemOut])
+def get_public_pages_menu(response: Response, db: Session = Depends(get_db)) -> List[PublicPageMenuItemOut]:
+    """Return published custom pages flagged to show in storefront navigation (cached)."""
+    response.headers["Cache-Control"] = "public, max-age=60"
+    cached = public_cache.get_json("public:pages:menu")
+    if cached is not None:
+        return [PublicPageMenuItemOut.model_validate(x) for x in cached]
+    rows = (
+        db.execute(
+            select(CustomPage)
+            .where(CustomPage.status == "published", CustomPage.show_in_menu.is_(True))
+            .order_by(CustomPage.menu_order.asc(), CustomPage.title.asc())
+        )
+        .scalars()
+        .all()
+    )
+    items = [
+        PublicPageMenuItemOut(
+            slug=p.slug,
+            label=p.menu_label or p.title,
+            menu_order=p.menu_order,
+        )
+        for p in rows
+    ]
+    public_cache.set_json("public:pages:menu", [i.model_dump(mode="json") for i in items])
+    return items
+
+
+@router.get("/public/pages/{slug}", response_model=PublicCustomPageOut)
+def get_public_custom_page(slug: str, response: Response, db: Session = Depends(get_db)) -> PublicCustomPageOut:
+    """Return published custom page snapshot; drafts are strictly hidden (404)."""
+    import json
+
+    cleaned = slug.strip().lower()
+    cache_key = f"public:pages:{cleaned}"
+    response.headers["Cache-Control"] = "public, max-age=60"
+    cached = public_cache.get_json(cache_key)
+    if cached is not None:
+        return PublicCustomPageOut.model_validate(cached)
+
+    page = db.execute(
+        select(CustomPage).where(CustomPage.slug == cleaned, CustomPage.status == "published")
+    ).scalar_one_or_none()
+    if not page:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found.")
+
+    try:
+        blocks = json.loads(page.published_blocks_json or "[]")
+    except json.JSONDecodeError:
+        blocks = []
+
+    # Hide expired/inactive/exhausted coupon offer details in offer_strip blocks
+    now = utcnow()
+    safe_blocks = []
+    for blk in blocks:
+        if isinstance(blk, dict) and blk.get("type") == "offer_strip" and blk.get("coupon_id"):
+            try:
+                import uuid as _uuid
+
+                coupon = db.get(Coupon, _uuid.UUID(str(blk["coupon_id"])))
+            except (ValueError, TypeError):
+                coupon = None
+            if not coupon or not _is_coupon_publicly_eligible(coupon, now):
+                continue
+            blk = {**blk}
+            if coupon.discount_mode == "lucky_range":
+                blk["discount_label"] = f"{Decimal(coupon.lucky_min_percent):g}%–{Decimal(coupon.lucky_max_percent):g}% OFF"
+            else:
+                blk["discount_label"] = f"{Decimal(coupon.discount_percent):g}% OFF"
+        safe_blocks.append(blk)
+
+    result = PublicCustomPageOut(
+        slug=page.slug,
+        title=page.title,
+        seo_title=page.seo_title or f"{page.title} | Karnatik Organics",
+        seo_description=page.seo_description or "",
+        blocks=safe_blocks,
+        published_at=page.published_at,
+        is_preview=False,
+    )
+    public_cache.set_json(cache_key, result.model_dump(mode="json"))
+    return result
 
 
 @router.get("/public/active-festival")
@@ -318,17 +404,19 @@ def get_public_ticker(response: Response, db: Session = Depends(get_db)) -> Publ
             if not coupon or not _is_coupon_publicly_eligible(coupon, now):
                 continue
             if coupon.discount_mode == "lucky_range":
-                disc_label = (
-                    f"{Decimal(coupon.lucky_min_percent):g}%–{Decimal(coupon.lucky_max_percent):g}% OFF"
-                )
+                lo = Decimal(coupon.lucky_min_percent).normalize()
+                hi = Decimal(coupon.lucky_max_percent).normalize()
+                disc_label = f"{lo:f}%–{hi:f}% OFF"
             else:
-                disc_label = f"{Decimal(coupon.discount_percent):g}% OFF"
+                pct = Decimal(coupon.discount_percent).normalize()
+                disc_label = f"{pct:f}% OFF"
             items.append(
                 PublicTickerItemOut(
                     id=row.id,
                     item_type="coupon",
-                    text=row.label or f"Use {coupon.code} for {disc_label}",
-                    coupon_code=coupon.code,
+                    text=row.label or f"Special Offer: {disc_label}",
+                    link_url="/shop",
+                    coupon_code=None,
                     discount_label=disc_label,
                 )
             )
@@ -532,6 +620,17 @@ def get_sitemap_xml(db: Session = Depends(get_db)) -> Response:
         items_xml.append(
             f"<url><loc>{loc}</loc><lastmod>{lastmod}</lastmod>"
             f"<changefreq>daily</changefreq><priority>0.8</priority>{image_block}</url>"
+        )
+
+    custom_pages = db.execute(
+        select(CustomPage).where(CustomPage.status == "published").order_by(CustomPage.updated_at.desc())
+    ).scalars().all()
+    for cp in custom_pages:
+        lastmod = cp.updated_at.strftime("%Y-%m-%d")
+        loc = escape(f"{base_url}/p/{cp.slug}")
+        items_xml.append(
+            f"<url><loc>{loc}</loc><lastmod>{lastmod}</lastmod>"
+            "<changefreq>weekly</changefreq><priority>0.7</priority></url>"
         )
 
     xml_doc = (

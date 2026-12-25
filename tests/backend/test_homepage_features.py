@@ -286,8 +286,11 @@ def test_ticker_items_and_coupon_auto_hiding(client):
     assert pub.status_code == 200
     assert "max-age=" in pub.headers.get("cache-control", "")
     items = pub.json()["items"]
-    coupon_codes = [i["coupon_code"] for i in items if i["item_type"] == "coupon"]
-    assert coupon_codes == ["LIVE15"]
+    coupon_items = [i for i in items if i["item_type"] == "coupon"]
+    assert len(coupon_items) == 1
+    assert coupon_items[0]["coupon_code"] is None
+    assert coupon_items[0]["discount_label"] == "15% OFF"
+    assert "LIVE15" not in coupon_items[0]["text"]
     texts = [i["text"] for i in items]
     assert "Free shipping above ₹799" in texts
     assert "Deepavali Offer" in texts

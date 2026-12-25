@@ -39,6 +39,29 @@ export function AdminOrdersPage() {
   const [otpNote, setOtpNote] = useState('');
   const [overrideMode, setOverrideMode] = useState(false);
   const [overrideReason, setOverrideReason] = useState('');
+  const [reconData, setReconData] = useState<{
+    healthy: boolean;
+    checked_orders: number;
+    checked_payments: number;
+    paid_orders_without_paid_payment: Array<{ order_number: string }>;
+    orders_with_multiple_paid_payments: Array<{ order_number: string; paid_payment_count: number }>;
+    paid_payments_on_unpaid_or_cancelled_orders: Array<{ order_number: string }>;
+    active_orders_without_payment: Array<{ order_number: string }>;
+    orphan_payment_count: number;
+  } | null>(null);
+  const [reconBusy, setReconBusy] = useState(false);
+
+  const runReconciliationCheck = async () => {
+    setReconBusy(true);
+    try {
+      const res = await apiFetch<typeof reconData>('/api/v1/admin/orders/reconciliation');
+      setReconData(res);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to run payment check.', 'error');
+    } finally {
+      setReconBusy(false);
+    }
+  };
   const [busy, setBusy] = useState(false);
 
   const canUpdate = hasPermission('orders.update');
@@ -243,6 +266,14 @@ export function AdminOrdersPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-bold">Order Management</h1>
+        <button
+          type="button"
+          disabled={reconBusy}
+          onClick={() => void runReconciliationCheck()}
+          className="btn-secondary px-3.5 py-2 text-xs"
+        >
+          {reconBusy ? 'Checking...' : 'Payment Safety Check'}
+        </button>
 
         <div className="flex flex-wrap gap-2">
           <form
@@ -290,6 +321,49 @@ export function AdminOrdersPage() {
           </select>
         </div>
       </div>
+
+      {reconData && (
+        <div
+          className={`mt-4 rounded-xl border p-4 text-xs ${
+            reconData.healthy
+              ? 'border-emerald-300 bg-emerald-50/80 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100'
+              : 'border-red-300 bg-red-50/80 text-red-950 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100'
+          }`}
+        >
+          <p className="font-bold">
+            {reconData.healthy
+              ? `✅ Payment Safety Check Passed — ${reconData.checked_orders} orders and ${reconData.checked_payments} payments match cleanly.`
+              : `⚠️ Mismatch Detected — review orders/payments below (${reconData.checked_orders} orders checked).`}
+          </p>
+          {!reconData.healthy && (
+            <ul className="mt-2 list-disc pl-5 space-y-1">
+              {reconData.orders_with_multiple_paid_payments.map((x) => (
+                <li key={`dup-${x.order_number}`}>
+                  Duplicate paid records on <strong>{x.order_number}</strong> ({x.paid_payment_count})
+                </li>
+              ))}
+              {reconData.paid_orders_without_paid_payment.map((x) => (
+                <li key={`nopay-${x.order_number}`}>
+                  Paid order missing paid payment record: <strong>{x.order_number}</strong>
+                </li>
+              ))}
+              {reconData.paid_payments_on_unpaid_or_cancelled_orders.map((x) => (
+                <li key={`bad-${x.order_number}`}>
+                  Paid payment on unpaid/cancelled order: <strong>{x.order_number}</strong>
+                </li>
+              ))}
+              {reconData.active_orders_without_payment.map((x) => (
+                <li key={`miss-${x.order_number}`}>
+                  Active order has no payment record: <strong>{x.order_number}</strong>
+                </li>
+              ))}
+              {reconData.orphan_payment_count > 0 && (
+                <li>{reconData.orphan_payment_count} orphan payment row(s) with no matching order.</li>
+              )}
+            </ul>
+          )}
+        </div>
+      )}
 
       <div className="card-surface mt-6 overflow-x-auto p-4">
         <table className="w-full text-left text-sm">
@@ -479,11 +553,18 @@ export function AdminOrdersPage() {
                 {selected.status !== 'delivered' && selected.status !== 'cancelled' && (
                   <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="flex items-center gap-1.5 text-xs font-bold uppercase text-[var(--text-muted)]">
-                        <Truck className="h-4 w-4 text-[var(--brand-primary)]" />
-                        Doorstep Delivery Assignment &amp; OTP Verification
-                      </p>
-                      {canOverrideOtp && (
+                      <div>
+                        <p className="flex items-center gap-1.5 text-xs font-bold uppercase text-[var(--text-muted)]">
+                          <Truck className="h-4 w-4 text-[var(--brand-primary)]" />
+                          Doorstep Delivery Assignment &amp; Auto OTP
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                          {selected.delivery_otp_ready
+                            ? '6-digit OTP was automatically generated and sent to the customer account.'
+                            : 'Assign a delivery person to automatically generate and send the 6-digit OTP.'}
+                        </p>
+                      </div>
+                      {canOverrideOtp && selected.delivery_otp_ready && (
                         <button
                           type="button"
                           disabled={busy}
@@ -491,9 +572,7 @@ export function AdminOrdersPage() {
                           className="btn-secondary px-3 py-1 text-xs"
                         >
                           <KeyRound className="h-3.5 w-3.5" />
-                          {selected.delivery_otp_ready
-                            ? 'Regenerate Customer OTP'
-                            : 'Generate Customer OTP'}
+                          Regenerate OTP
                         </button>
                       )}
                     </div>
@@ -639,16 +718,37 @@ export function AdminOrdersPage() {
                           className="input-field mt-1 text-sm"
                         />
                       </div>
+                      <div className="space-y-1.5">
+                        <label className="block text-[11px] font-semibold">
+                          Tracking Stage Label (Quick Pick or Custom)
+                        </label>
+                        <div className="flex flex-wrap gap-1">
+                          {['Order Confirmed', 'Packed', 'Ready for Pickup', 'Shipped', 'Out for Delivery'].map((lbl) => (
+                            <button
+                              key={lbl}
+                              type="button"
+                              onClick={() => setTrackingStage(lbl)}
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                                trackingStage === lbl
+                                  ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
+                                  : 'border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)]'
+                              }`}
+                            >
+                              {lbl}
+                            </button>
+                          ))}
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Custom label (e.g. Packed, Ready)"
+                          value={trackingStage}
+                          onChange={(e) => setTrackingStage(e.target.value)}
+                          className="input-field text-sm"
+                        />
+                      </div>
                       <input
                         type="text"
-                        placeholder="Stage (e.g. Packing, Near Your Location)"
-                        value={trackingStage}
-                        onChange={(e) => setTrackingStage(e.target.value)}
-                        className="input-field text-sm"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Current location (e.g. Shivamogga Studio, Bengaluru Hub)"
+                        placeholder="Location / note (optional)"
                         value={trackingLocation}
                         onChange={(e) => setTrackingLocation(e.target.value)}
                         className="input-field text-sm"

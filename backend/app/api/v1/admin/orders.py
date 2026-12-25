@@ -101,6 +101,66 @@ def admin_list_orders(
     return [order_to_summary(o, counts.get(o.id, 0), include_customer_otp=False) for o in orders]
 
 
+@router.get("/reconciliation")
+def admin_orders_reconciliation(
+    _principal: AdminPrincipal = Depends(require_permission("orders.read")),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Read-only payment/order consistency check (catches double payments or missing records)."""
+    orders = db.execute(select(Order).order_by(Order.created_at.desc())).scalars().all()
+    payments = db.execute(select(Payment)).scalars().all()
+    payments_by_order: Dict[uuid.UUID, List[Payment]] = {}
+    order_ids = {o.id for o in orders}
+    for p in payments:
+        payments_by_order.setdefault(p.order_id, []).append(p)
+
+    paid_orders_no_paid_payment = []
+    multiple_paid_payments = []
+    paid_payment_on_bad_order = []
+    active_orders_no_payment = []
+
+    for o in orders:
+        o_pays = payments_by_order.get(o.id, [])
+        paid_pays = [p for p in o_pays if p.status == "paid"]
+        if len(paid_pays) > 1:
+            multiple_paid_payments.append(
+                {"order_number": o.order_number, "paid_payment_count": len(paid_pays)}
+            )
+        if o.payment_status == "paid" and len(paid_pays) == 0:
+            paid_orders_no_paid_payment.append(
+                {"order_number": o.order_number, "status": o.status}
+            )
+        if len(paid_pays) > 0 and (o.status == "cancelled" or o.payment_status != "paid"):
+            paid_payment_on_bad_order.append(
+                {"order_number": o.order_number, "status": o.status, "payment_status": o.payment_status}
+            )
+        if o.status != "cancelled" and len(o_pays) == 0:
+            active_orders_no_payment.append(
+                {"order_number": o.order_number, "status": o.status}
+            )
+
+    orphan_payments = [str(p.id) for p in payments if p.order_id not in order_ids]
+    healthy = not any(
+        (
+            paid_orders_no_paid_payment,
+            multiple_paid_payments,
+            paid_payment_on_bad_order,
+            active_orders_no_payment,
+            orphan_payments,
+        )
+    )
+    return {
+        "healthy": healthy,
+        "checked_orders": len(orders),
+        "checked_payments": len(payments),
+        "paid_orders_without_paid_payment": paid_orders_no_paid_payment,
+        "orders_with_multiple_paid_payments": multiple_paid_payments,
+        "paid_payments_on_unpaid_or_cancelled_orders": paid_payment_on_bad_order,
+        "active_orders_without_payment": active_orders_no_payment,
+        "orphan_payment_count": len(orphan_payments),
+    }
+
+
 @router.get("/delivery-agents", response_model=List[DeliveryAgentOut])
 def admin_list_delivery_agents(
     _principal: AdminPrincipal = Depends(require_permission("orders.update")),
@@ -409,6 +469,17 @@ def admin_update_payment_status(
 
     now = utcnow()
     prev = order.payment_status
+    if payload.payment_status == "paid":
+        if order.status == "cancelled":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot mark a cancelled order as paid.",
+            )
+        if prev == "paid":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Order is already marked paid. Double payment prevented.",
+            )
     order.payment_status = payload.payment_status
     order.updated_at = now
 
@@ -466,7 +537,12 @@ def admin_assign_delivery_person(
         if not agent:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Delivery person not found or inactive.")
     order.assigned_delivery_user_id = payload.delivery_user_id
-    if payload.generate_otp and order.status not in ("delivered", "cancelled") and not order.delivery_otp_hash:
+    should_auto_otp = (
+        (payload.delivery_user_id is not None or payload.generate_otp)
+        and order.status not in ("delivered", "cancelled")
+        and not order.delivery_otp_hash
+    )
+    if should_auto_otp:
         assign_order_delivery_otp(db, order, notify_customer=True)
     order.updated_at = utcnow()
     write_audit_log(

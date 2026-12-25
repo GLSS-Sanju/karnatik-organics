@@ -219,7 +219,9 @@ def test_flipkart_delivery_otp_flow_verified_purchase_and_timed_top_offer(test_e
         pub_info = cust.get("/api/v1/public/store-info").json()
         assert pub_info["promo_offer_live"] is True
         assert Decimal(pub_info["promo_offer_percent"]) == Decimal("20.00")
-        assert pub_info["promo_offer_code"] == "MONSOON20"
+        assert pub_info["promo_offer_code"] == ""
+        adm_settings = super_adm.get("/api/v1/admin/settings").json()
+        assert adm_settings["promo_offer_code"] == "MONSOON20"
 
         # Create Delivery Person
         deliv_created = super_adm.post(

@@ -2,9 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   ArrowUp,
-  Check,
   Clock,
-  Copy,
   Leaf,
   Mail,
   Menu,
@@ -25,6 +23,9 @@ import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { CookieConsentBanner } from './CookieConsentBanner';
 import { FestivalThemeLayer } from './FestivalThemeLayer';
+import { MobileInstallButton } from './MobileInstallButton';
+import { SpinWheelWidget } from './SpinWheelWidget';
+import type { PublicPageMenuItem } from '../types';
 
 const NAV_LINKS = [
   { to: '/', label: 'Home' },
@@ -47,8 +48,20 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterBusy, setNewsletterBusy] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
-  const [copiedPromo, setCopiedPromo] = useState(false);
   const [countdownLabel, setCountdownLabel] = useState('');
+  const [customMenuPages, setCustomMenuPages] = useState<PublicPageMenuItem[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    apiFetch<PublicPageMenuItem[]>('/api/v1/public/pages/menu')
+      .then((rows) => {
+        if (alive && Array.isArray(rows)) setCustomMenuPages(rows);
+      })
+      .catch(() => null);
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setShowBackToTop(window.scrollY > 360);
@@ -81,19 +94,6 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
     const timer = window.setInterval(updateTimer, 1000);
     return () => window.clearInterval(timer);
   }, [storeInfo.promo_offer_live, storeInfo.promo_ends_at]);
-
-  const handleCopyPromoCode = async () => {
-    const code = storeInfo.promo_offer_code?.trim();
-    if (!code) return;
-    try {
-      await navigator.clipboard?.writeText(code);
-      setCopiedPromo(true);
-      showToast(`Offer code ${code} copied — apply it at checkout!`, 'success');
-      window.setTimeout(() => setCopiedPromo(false), 2000);
-    } catch {
-      showToast(`Use promo code ${code} at checkout!`, 'info');
-    }
-  };
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,17 +156,6 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
               </span>
               <span aria-hidden="true" className="text-[#C6A65B]">→</span>
             </Link>
-            {storeInfo.promo_offer_live && storeInfo.promo_offer_code && (
-              <button
-                type="button"
-                onClick={() => void handleCopyPromoCode()}
-                title="Copy promo code"
-                className="inline-flex items-center gap-1 rounded border border-[#C6A65B]/70 bg-[#214B32] px-2 py-0.5 font-mono text-[11px] font-bold text-[#FFFDF6] hover:bg-[#C6A65B] hover:text-[#183D27]"
-              >
-                <span>{storeInfo.promo_offer_code}</span>
-                {copiedPromo ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-              </button>
-            )}
             {countdownLabel && (
               <span className="inline-flex items-center gap-1 rounded-full bg-[#214B32] px-2 py-0.5 text-[10px] font-semibold text-[#F8F5EB]/90">
                 <Clock className="h-3 w-3 text-[#C6A65B]" aria-hidden="true" />
@@ -217,7 +206,10 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
           </Link>
 
           <nav aria-label="Primary Navigation" className="hidden items-center gap-4 md:flex lg:gap-5 xl:gap-6">
-            {NAV_LINKS.map((item) => (
+            {[
+              ...NAV_LINKS,
+              ...customMenuPages.map((p) => ({ to: `/p/${p.slug}`, label: p.label })),
+            ].map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -342,7 +334,10 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--text-muted)]" />
             </form>
             <div className="flex flex-col gap-2">
-              {NAV_LINKS.map((item) => (
+              {[
+                ...NAV_LINKS,
+                ...customMenuPages.map((p) => ({ to: `/p/${p.slug}`, label: p.label })),
+              ].map((item) => (
                 <Link
                   key={item.to}
                   to={item.to}
@@ -495,6 +490,13 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
                   Contact Us
                 </Link>
               </li>
+              {customMenuPages.map((p) => (
+                <li key={p.slug}>
+                  <Link to={`/p/${p.slug}`} className="transition-colors hover:text-[#FFFDF6]">
+                    {p.label}
+                  </Link>
+                </li>
+              ))}
               <li>
                 <a href="/sitemap.xml" className="transition-colors hover:text-[#FFFDF6]">
                   Sitemap
@@ -631,6 +633,8 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
         </a>
       )}
       <CookieConsentBanner />
+      <SpinWheelWidget />
+      <MobileInstallButton />
     </div>
   );
 }

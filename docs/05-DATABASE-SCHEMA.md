@@ -361,3 +361,7 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
 ### 2.6 Festival Themes Table (`0008_festival_themes`)
 
 33. **`festival_themes`** — Admin-controlled seasonal storefront themes (`id`, unique `slug`, `name`, `greeting_text`, `starts_at`, `ends_at`, `is_active`, `priority`, hex colours `primary_color`, `accent_color`, `surface_tint`, `banner_bg_color`, `banner_text_color`, `effect_type`, `effect_intensity`, `snow_pile_enabled`, `corner_art`, `banner_image_path`, `offer_label`, `offer_link`, `is_builtin`, `created_at`, `updated_at`). Index: `ix_festival_themes_active_priority`. Seeded idempotently with 24 built-in Indian/seasonal festivals (inactive by default).
+
+### 2.7 Custom Pages Table (`0009_custom_pages`)
+
+34. **`custom_pages`** — Elementor-style page builder storage (`id`, `title`, unique `slug`, `status IN ('draft', 'published')`, `show_in_menu`, `menu_label`, `menu_order`, `seo_title`, `seo_description`, `draft_blocks_json`, `published_blocks_json`, `published_at`, `created_at`, `updated_at`). Index: `ix_custom_pages_status_menu_order`.

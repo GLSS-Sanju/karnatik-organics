@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Copy, Pause, Play, Sparkles, Tag } from 'lucide-react';
-import { useToast } from '../context/ToastContext';
+import { Pause, Play, Sparkles, Tag } from 'lucide-react';
 import type { PublicTickerItem, PublicTickerPayload } from '../types';
 
 function usePrefersReducedMotion(): boolean {
@@ -22,7 +21,6 @@ function isExternalUrl(url: string): boolean {
 }
 
 export function ScrollingTicker({ data }: { data: PublicTickerPayload | null }) {
-  const { showToast } = useToast();
   const reducedMotion = usePrefersReducedMotion();
   const [paused, setPaused] = useState(false);
 
@@ -37,31 +35,23 @@ export function ScrollingTicker({ data }: { data: PublicTickerPayload | null }) 
   const repeatCount = Math.max(2, Math.ceil(14 / data.items.length));
   const repeatedCopies = Array.from({ length: repeatCount });
 
-  const handleCopyCoupon = (code: string) => {
-    if (navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(code);
-    }
-    showToast(`Coupon ${code} copied — paste it at Checkout!`, 'success');
-  };
-
   const renderItem = (item: PublicTickerItem, keyPrefix: string) => {
     const k = `${keyPrefix}-${item.id}`;
-    if (item.item_type === 'coupon' && item.coupon_code) {
+    if (item.item_type === 'coupon') {
       return (
         <span key={k} className="inline-flex shrink-0 items-center gap-3 px-4">
-          <button
-            type="button"
-            onClick={() => handleCopyCoupon(item.coupon_code!)}
-            title={`Click to copy coupon ${item.coupon_code}`}
+          <Link
+            to={item.link_url || '/shop'}
             className="inline-flex items-center gap-1.5 rounded-full border border-[#C6A65B]/70 bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#FFFDF6] transition-colors hover:bg-white/20 dark:border-[var(--brand-primary)]/60 dark:text-[var(--text-primary)]"
           >
             <Tag className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>{item.text}</span>
-            <code className="rounded bg-black/25 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider">
-              {item.coupon_code}
-            </code>
-            <Copy className="h-3 w-3 shrink-0 opacity-80" aria-hidden="true" />
-          </button>
+            {item.discount_label && (
+              <span className="rounded bg-[#C6A65B] px-1.5 py-0.5 text-[10px] font-bold text-[#183D27]">
+                {item.discount_label}
+              </span>
+            )}
+          </Link>
           <span aria-hidden="true" className="text-[#C6A65B]">
             {separator}
           </span>

@@ -451,7 +451,7 @@ export interface CouponItem {
 }
 
 export interface PromotedOffer {
-  code: string;
+  id: string;
   description: string;
   discount_mode: 'fixed' | 'lucky_range' | string;
   discount_percent: string;
@@ -712,4 +712,117 @@ export interface AdminFestivalTheme extends PublicFestivalTheme {
   is_live_now: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export type PageBlockType =
+  | 'banner_slider'
+  | 'heading_text'
+  | 'image'
+  | 'video'
+  | 'product_grid'
+  | 'offer_strip'
+  | 'scrolling_strip'
+  | 'faq'
+  | 'contact_form';
+
+export interface PageBlockData {
+  id: string;
+  type: PageBlockType;
+  [key: string]: unknown;
+}
+
+export interface CustomPageAdminItem {
+  id: string;
+  title: string;
+  slug: string;
+  status: 'draft' | 'published';
+  show_in_menu: boolean;
+  menu_label: string | null;
+  menu_order: number;
+  seo_title: string | null;
+  seo_description: string | null;
+  blocks: PageBlockData[];
+  has_unpublished_changes: boolean;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PublicPageMenuItem {
+  slug: string;
+  label: string;
+  menu_order: number;
+}
+
+export interface PublicCustomPage {
+  slug: string;
+  title: string;
+  seo_title: string;
+  seo_description: string;
+  blocks: PageBlockData[];
+  published_at: string | null;
+  is_preview?: boolean;
+}
+
+export type SpinPrizeType = 'percent_off' | 'free_item' | 'better_luck';
+
+export interface SpinWheelSlicePublic {
+  id: string;
+  label: string;
+  prize_type: SpinPrizeType;
+  color_hex: string;
+  display_order: number;
+}
+
+export interface SpinWheelSliceAdmin extends SpinWheelSlicePublic {
+  discount_percent: string;
+  reward_note: string | null;
+  weight: number;
+}
+
+export interface PublicSpinWheelData {
+  enabled: boolean;
+  title: string;
+  subtitle: string;
+  max_spins_per_customer: number;
+  slices: SpinWheelSlicePublic[];
+}
+
+export interface SpinWheelEntry {
+  id: string;
+  prize_label: string;
+  prize_type: SpinPrizeType;
+  discount_percent: string;
+  reward_note: string | null;
+  is_redeemed: boolean;
+  created_at: string;
+}
+
+export interface SpinWheelEntryAdmin extends SpinWheelEntry {
+  customer_email: string;
+}
+
+export interface AdminSpinWheelConfig {
+  is_enabled: boolean;
+  title: string;
+  subtitle: string;
+  max_spins_per_customer: number;
+  slices: SpinWheelSliceAdmin[];
+  recent_entries: SpinWheelEntryAdmin[];
+}
+
+export interface SpinWheelMyStatus {
+  enabled: boolean;
+  spins_used: number;
+  spins_remaining: number;
+  max_spins_per_customer: number;
+  prizes: SpinWheelEntry[];
+}
+
+export interface SpinDrawResult {
+  winning_index: number;
+  winning_slice_id: string;
+  entry: SpinWheelEntry;
+  spins_used: number;
+  spins_remaining: number;
 }

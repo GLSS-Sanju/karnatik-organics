@@ -43,6 +43,9 @@ const AdminLoginPage = lazy(() =>
 const AdminOrdersPage = lazy(() =>
   import('./admin/AdminOrdersPage').then((m) => ({ default: m.AdminOrdersPage })),
 );
+const AdminPagesPage = lazy(() =>
+  import('./admin/AdminPagesPage').then((m) => ({ default: m.AdminPagesPage })),
+);
 const AdminProductsPage = lazy(() =>
   import('./admin/AdminProductsPage').then((m) => ({ default: m.AdminProductsPage })),
 );
@@ -51,6 +54,9 @@ const AdminReportsPage = lazy(() =>
 );
 const AdminSettingsPage = lazy(() =>
   import('./admin/AdminSettingsPage').then((m) => ({ default: m.AdminSettingsPage })),
+);
+const AdminSpinWheelPage = lazy(() =>
+  import('./admin/AdminSpinWheelPage').then((m) => ({ default: m.AdminSpinWheelPage })),
 );
 const AdminTickerPage = lazy(() =>
   import('./admin/AdminTickerPage').then((m) => ({ default: m.AdminTickerPage })),
@@ -65,6 +71,9 @@ const CheckoutPage = lazy(() =>
 );
 const CustomerDashboardPage = lazy(() =>
   import('./pages/CustomerDashboardPage').then((m) => ({ default: m.CustomerDashboardPage })),
+);
+const CustomPage = lazy(() =>
+  import('./pages/CustomPage').then((m) => ({ default: m.CustomPage })),
 );
 const ForgotPasswordPage = lazy(() =>
   import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
@@ -135,7 +144,9 @@ export function AppRoutes() {
         <Route path="/admin/ticker" element={<AdminTickerPage />} />
         <Route path="/admin/videos" element={<AdminVideosPage />} />
         <Route path="/admin/festivals" element={<AdminFestivalsPage />} />
+        <Route path="/admin/pages" element={<AdminPagesPage />} />
         <Route path="/admin/coupons" element={<AdminCouponsPage />} />
+        <Route path="/admin/spin-wheel" element={<AdminSpinWheelPage />} />
         <Route path="/admin/orders" element={<AdminOrdersPage />} />
         <Route path="/admin/inventory" element={<AdminInventoryPage />} />
         <Route path="/admin/reports" element={<AdminReportsPage />} />
@@ -162,6 +173,7 @@ export function AppRoutes() {
           <Route path="/terms" element={<TermsPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/refund-policy" element={<RefundPolicyPage />} />
+          <Route path="/p/:slug" element={<CustomPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

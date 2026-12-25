@@ -6,6 +6,8 @@ from app.models.homepage import (
     HomeVideo,
     TickerItem,
 )
+from app.models.page import CustomPage
+from app.models.spin_wheel import SpinWheelConfig, SpinWheelEntry, SpinWheelSlice
 from app.models.operations import (
     AdminNotification,
     AuditLog,
@@ -90,4 +92,8 @@ __all__ = [
     "TickerItem",
     "HomeVideo",
     "FestivalTheme",
+    "CustomPage",
+    "SpinWheelConfig",
+    "SpinWheelSlice",
+    "SpinWheelEntry",
 ]

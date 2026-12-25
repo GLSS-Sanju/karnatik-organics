@@ -291,7 +291,12 @@ def test_coupons_single_use_member_cap_lucky_range_discounts_pnl_and_admin_team(
         assert c_res.status_code == 201
 
         offers = cust1.get("/api/v1/public/offers").json()
-        assert any(o["code"] == "FESTIVAL27" and o["slots_remaining"] == 1 for o in offers)
+        assert any(
+            o["description"] == "Lucky 10-15% Festival Offer"
+            and o["slots_remaining"] == 1
+            and "code" not in o
+            for o in offers
+        )
 
         # Admin sets product discount & cost price for P&L dashboard
         prods = adm.get("/api/v1/admin/products").json()

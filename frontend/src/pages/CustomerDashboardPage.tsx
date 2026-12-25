@@ -29,6 +29,7 @@ import type {
   CustomerNotification,
   CustomerPaymentPref,
   CustomerUser,
+  OrderDetail,
   OrderSummary,
   WishlistItem,
 } from '../types';
@@ -44,7 +45,7 @@ type Tab =
 
 export function CustomerDashboardPage() {
   const { customer, loading: authLoading, setCustomer, logoutCustomer } = useCustomerAuth();
-  const { addToCart } = useCart();
+  const { addToCart, refreshCart } = useCart();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -95,7 +96,12 @@ export function CustomerDashboardPage() {
     ]);
     setOrders(Array.isArray(ordRows) ? ordRows : []);
     setAddresses(Array.isArray(addrRows) ? addrRows : []);
-    setNotifications(Array.isArray(notifRows) ? notifRows : []);
+    const notifs = Array.isArray(notifRows) ? notifRows : [];
+    setNotifications(notifs);
+    const unread = notifs.filter((n) => !n.is_read).length;
+    if (unread > 0) {
+      showToast(`You have ${unread} unread order update(s) in Notifications.`, 'info');
+    }
     setWishlist(Array.isArray(wishRows) ? wishRows : []);
     if (prefData && typeof prefData === 'object') {
       setPreferredMethod(prefData.preferred_method === 'upi_manual' ? 'upi_manual' : 'cod');
@@ -139,6 +145,33 @@ export function CustomerDashboardPage() {
       </>
     );
   }
+
+  const handleBuyAgain = async (orderNumber: string) => {
+    try {
+      const detail = await apiFetch<OrderDetail>(`/api/v1/orders/${encodeURIComponent(orderNumber)}`);
+      let added = 0;
+      for (const item of detail.items) {
+        try {
+          await apiFetch('/api/v1/cart/items', {
+            method: 'POST',
+            body: JSON.stringify({ product_id: item.product_id, quantity: item.quantity }),
+          });
+          added += 1;
+        } catch {
+          // skip inactive or out-of-stock items gracefully
+        }
+      }
+      if (added > 0) {
+        await refreshCart();
+        showToast(`Added ${added} item(s) from ${orderNumber} to your cart!`, 'success');
+        navigate('/cart');
+      } else {
+        showToast('Those items are currently out of stock or unavailable.', 'info');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to reorder right now.', 'error');
+    }
+  };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -433,7 +466,15 @@ export function CustomerDashboardPage() {
                           </p>
                         )}
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleBuyAgain(ord.order_number)}
+                          className="btn-secondary px-3 py-1.5 text-xs"
+                        >
+                          <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
+                          Buy Again
+                        </button>
                         <Link
                           to={`/order-confirmation/${ord.order_number}`}
                           className="btn-secondary px-3 py-1.5 text-xs"

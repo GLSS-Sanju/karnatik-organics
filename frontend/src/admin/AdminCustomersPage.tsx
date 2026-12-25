@@ -14,6 +14,7 @@ export function AdminCustomersPage() {
   const { showToast } = useToast();
   const [customers, setCustomers] = useState<AdminCustomerSummary[]>([]);
   const [search, setSearch] = useState('');
+  const [segment, setSegment] = useState<'all' | 'repeat' | 'vip' | 'first_time' | 'quiet'>('all');
   const [selected, setSelected] = useState<AdminCustomerDetail | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<AdminCustomerSummary | null>(null);
   const [busy, setBusy] = useState(false);
@@ -96,7 +97,32 @@ export function AdminCustomersPage() {
         </form>
       </div>
 
-      <div className="card-surface mt-6 overflow-x-auto p-4">
+      <div className="mt-5 flex flex-wrap gap-2">
+        {(
+          [
+            ['all', `All (${customers.length})`],
+            ['repeat', `Repeat Buyers (${customers.filter((c) => c.total_orders >= 2).length})`],
+            ['vip', `Big Spenders ₹1,000+ (${customers.filter((c) => Number(c.total_spent_inr) >= 1000).length})`],
+            ['first_time', `First-Time (${customers.filter((c) => c.total_orders === 1).length})`],
+            ['quiet', `No Orders Yet (${customers.filter((c) => c.total_orders === 0).length})`],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setSegment(key)}
+            className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+              segment === key
+                ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white dark:text-slate-950'
+                : 'border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)]'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="card-surface mt-4 overflow-x-auto p-4">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-[var(--border-subtle)] text-xs uppercase text-[var(--text-muted)]">
             <tr>
@@ -110,14 +136,28 @@ export function AdminCustomersPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border-subtle)]">
-            {customers.length === 0 ? (
+            {customers.filter((c) => {
+              if (segment === 'repeat') return c.total_orders >= 2;
+              if (segment === 'vip') return Number(c.total_spent_inr) >= 1000;
+              if (segment === 'first_time') return c.total_orders === 1;
+              if (segment === 'quiet') return c.total_orders === 0;
+              return true;
+            }).length === 0 ? (
               <tr>
                 <td colSpan={7} className="py-8 text-center text-[var(--text-muted)]">
                   No matching customers found.
                 </td>
               </tr>
             ) : (
-              customers.map((c) => (
+              customers
+                .filter((c) => {
+                  if (segment === 'repeat') return c.total_orders >= 2;
+                  if (segment === 'vip') return Number(c.total_spent_inr) >= 1000;
+                  if (segment === 'first_time') return c.total_orders === 1;
+                  if (segment === 'quiet') return c.total_orders === 0;
+                  return true;
+                })
+                .map((c) => (
                 <tr key={c.id}>
                   <td className="py-3 pr-4 font-semibold">{c.full_name}</td>
                   <td className="py-3 pr-4">{c.email}</td>

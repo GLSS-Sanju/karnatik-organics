@@ -32,7 +32,6 @@ import { SEOHead } from '../components/SEOHead';
 import { VideoRow } from '../components/VideoRow';
 import { useCustomerAuth } from '../context/AuthContext';
 import { useStoreInfo } from '../context/StoreContext';
-import { useToast } from '../context/ToastContext';
 import { loadSecureCache, saveSecureCache } from '../utils/secureCache';
 import type {
   ProductDetail,
@@ -121,7 +120,6 @@ const TRUST_HIGHLIGHTS = [
 export function HomePage() {
   const { storeInfo } = useStoreInfo();
   const { customer } = useCustomerAuth();
-  const { showToast } = useToast();
   const [featured, setFeatured] = useState<ProductSummary[]>([]);
   const [bestsellers, setBestsellers] = useState<ProductSummary[]>([]);
   const [offers, setOffers] = useState<PromotedOffer[]>([]);
@@ -219,13 +217,6 @@ export function HomePage() {
   const dismissWelcome = () => {
     setShowWelcomeBar(false);
     void saveSecureCache('ko_welcome_dismissed', true);
-  };
-
-  const handleCopyCoupon = (code: string) => {
-    if (navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(code);
-    }
-    showToast(`Coupon ${code} copied — apply it at Checkout!`, 'success');
   };
 
   const siteOrigin =
@@ -474,31 +465,31 @@ export function HomePage() {
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {offers.map((offer) => (
                 <div
-                  key={offer.code}
+                  key={offer.id}
                   className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-[#C6A65B] bg-[#F8F5EB]/70 px-4 py-3 text-xs dark:bg-[var(--bg-subtle)]"
                 >
                   <div>
-                    <p className="font-mono text-sm font-bold tracking-wider text-[#183D27] dark:text-[var(--brand-primary)]">
-                      {offer.code}
-                    </p>
-                    <p className="mt-0.5 font-medium text-[var(--text-primary)]">
+                    <p className="font-serif text-sm font-bold text-[#183D27] dark:text-[var(--brand-primary)]">
                       {offer.discount_mode === 'lucky_range'
                         ? `Lucky ${offer.lucky_min_percent}%–${offer.lucky_max_percent}% Off`
-                        : `${offer.discount_percent}% Off`}{' '}
-                      &bull; {offer.description}
+                        : `${offer.discount_percent}% Off`}
+                    </p>
+                    <p className="mt-0.5 font-medium text-[var(--text-primary)]">
+                      {offer.description}
                     </p>
                     <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                       Min order {formatInr(offer.min_order_inr)}
                       {offer.slots_remaining !== null && ` • ${offer.slots_remaining} claims left`}
+                      {offer.valid_until &&
+                        ` • Ends ${new Date(offer.valid_until).toLocaleDateString('en-IN')}`}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyCoupon(offer.code)}
-                    className="btn-outline shrink-0 px-3 py-1.5 text-[11px]"
+                  <Link
+                    to="/shop"
+                    className="btn-secondary shrink-0 px-3 py-1.5 text-[11px]"
                   >
-                    Copy Code
-                  </button>
+                    Shop Offer →
+                  </Link>
                 </div>
               ))}
             </div>

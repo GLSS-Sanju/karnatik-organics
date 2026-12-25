@@ -1,0 +1,23 @@
+{
+  "name": "Karnatik Organics",
+  "short_name": "Karnatik",
+  "description": "Small-batch handmade organic soaps and natural skincare from Karnataka, India.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F8F5EB",
+  "theme_color": "#183D27",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.png",
+      "sizes": "64x64",
+      "type": "image/png"
+    }
+  ]
+}

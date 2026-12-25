@@ -137,10 +137,7 @@ describe('Homepage Banner Slider, Scrolling Ticker, Video Row & Switches', () =>
     expect(screen.queryByRole('button', { name: 'Pause banner rotation' })).not.toBeInTheDocument();
   });
 
-  it('renders ScrollingTicker items, supports coupon click-to-copy, and honours reduced motion', () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, { clipboard: { writeText } });
-
+  it('renders ScrollingTicker items, hides raw coupon codes, and honours reduced motion', () => {
     const ticker: PublicTickerPayload = {
       enabled: true,
       direction: 'rtl',
@@ -150,7 +147,7 @@ describe('Homepage Banner Slider, Scrolling Ticker, Video Row & Switches', () =>
         { id: 't1', item_type: 'text', text: 'Free shipping above ₹799', link_url: null, coupon_code: null, discount_label: null },
         { id: 't2', item_type: 'product', text: 'Coconut Radiance', link_url: '/products/coconut-radiance', coupon_code: null, discount_label: null },
         { id: 't3', item_type: 'offer', text: 'Deepavali Offer', link_url: '/shop', coupon_code: null, discount_label: null },
-        { id: 't4', item_type: 'coupon', text: 'Use code', link_url: null, coupon_code: 'DIWALI15', discount_label: '15% OFF' },
+        { id: 't4', item_type: 'coupon', text: 'Special Offer', link_url: '/shop', coupon_code: null, discount_label: '15% OFF' },
       ],
     };
 
@@ -163,8 +160,8 @@ describe('Homepage Banner Slider, Scrolling Ticker, Video Row & Switches', () =>
     );
 
     expect(screen.getAllByText('Free shipping above ₹799').length).toBeGreaterThanOrEqual(1);
-    fireEvent.click(screen.getAllByRole('button', { name: /DIWALI15/i })[0]);
-    expect(writeText).toHaveBeenCalledWith('DIWALI15');
+    expect(screen.getAllByText('15% OFF').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('DIWALI15')).not.toBeInTheDocument();
 
     // Reduced motion renders static wrapped list with no pause button
     unmount();

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import account, auth, cart, orders, products, public
+from app.api.v1 import account, auth, cart, orders, products, public, spin_wheel
 from app.api.v1.admin import (
     auth as admin_auth,
     customers as admin_customers,
@@ -12,9 +12,11 @@ from app.api.v1.admin import (
     inventory as admin_inventory,
     operations_crm as admin_operations_crm,
     orders as admin_orders,
+    pages as admin_pages,
     products as admin_products,
     reports as admin_reports,
     settings as admin_settings,
+    spin_wheel as admin_spin_wheel,
     super_ops as admin_super_ops,
     users as admin_users,
 )
@@ -27,6 +29,7 @@ api_router.include_router(products.router)
 api_router.include_router(account.router)
 api_router.include_router(cart.router)
 api_router.include_router(orders.router)
+api_router.include_router(spin_wheel.router)
 
 api_router.include_router(admin_auth.router)
 api_router.include_router(admin_dashboard.router)
@@ -41,3 +44,5 @@ api_router.include_router(admin_operations_crm.router)
 api_router.include_router(admin_super_ops.router)
 api_router.include_router(admin_homepage.router)
 api_router.include_router(admin_festivals.router)
+api_router.include_router(admin_pages.router)
+api_router.include_router(admin_spin_wheel.router)

@@ -319,10 +319,29 @@ export function CheckoutPage() {
               gps_verified: gpsVerified,
             };
 
+      const idemKey =
+        typeof window !== 'undefined' && window.sessionStorage
+          ? window.sessionStorage.getItem('ko_checkout_idem_key') ||
+            (() => {
+              const k =
+                typeof crypto !== 'undefined' && crypto.randomUUID
+                  ? crypto.randomUUID()
+                  : `ko_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+              window.sessionStorage.setItem('ko_checkout_idem_key', k);
+              return k;
+            })()
+          : `ko_${Date.now()}`;
+
       const order = await apiFetch<OrderDetail>('/api/v1/checkout', {
         method: 'POST',
+        headers: { 'X-Idempotency-Key': idemKey },
         body: JSON.stringify(payload),
       });
+      try {
+        window.sessionStorage.removeItem('ko_checkout_idem_key');
+      } catch {
+        // ignore storage cleanup errors
+      }
       await refreshCart();
       showToast(`Order ${order.order_number} placed!`, 'success');
       navigate(`/order-confirmation/${order.order_number}`);

@@ -388,7 +388,7 @@ class CouponOut(BaseModel):
 
 
 class PromotedOfferOut(BaseModel):
-    code: str
+    id: uuid.UUID
     description: str
     discount_mode: str
     discount_percent: Decimal

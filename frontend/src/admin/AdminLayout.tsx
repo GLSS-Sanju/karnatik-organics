@@ -5,7 +5,9 @@ import {
   Bell,
   Boxes,
   CheckCheck,
+  FileText,
   Film,
+  Gift,
   Image,
   LayoutDashboard,
   LogOut,
@@ -25,6 +27,7 @@ import {
 import { apiFetch } from '../api/client';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useToast } from '../context/ToastContext';
 import type { AdminNotification } from '../types';
 
 const ADMIN_NAV = [
@@ -35,7 +38,9 @@ const ADMIN_NAV = [
   { to: '/admin/ticker', label: 'Scrolling Ticker', perm: 'homepage.manage', Icon: Megaphone },
   { to: '/admin/videos', label: 'Video Row', perm: 'homepage.manage', Icon: Film },
   { to: '/admin/festivals', label: 'Festival Themes', perm: 'homepage.manage', Icon: Sparkles },
+  { to: '/admin/pages', label: 'Page Builder', perm: 'homepage.manage', Icon: FileText },
   { to: '/admin/coupons', label: 'Coupons & Offers', perm: 'coupons.manage', Icon: Tag },
+  { to: '/admin/spin-wheel', label: 'Lucky Spin Wheel', perm: 'coupons.manage', Icon: Gift },
   { to: '/admin/inventory', label: 'Inventory', perm: 'inventory.read', Icon: Boxes },
   { to: '/admin/customers', label: 'Customers', perm: 'customers.read', Icon: Users },
   { to: '/admin/reports', label: 'Reports & Exports', perm: 'reports.read', Icon: BarChart3 },
@@ -46,6 +51,7 @@ const ADMIN_NAV = [
 export function AdminLayout({ children }: { children: React.ReactNode }) {
   const { admin, loading, logoutAdmin, hasPermission } = useAdminAuth();
   const { theme, toggleTheme } = useTheme();
+  const { showToast } = useToast();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
@@ -69,16 +75,19 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
     try {
       const res = await apiFetch<AdminNotification[]>('/api/v1/admin/notifications?limit=30');
       const list = Array.isArray(res) ? res : [];
-      if (!firstPollRef.current && desktopPerm === 'granted' && 'Notification' in window) {
+      if (!firstPollRef.current) {
         for (const item of list) {
           if (!item.is_read && !seenNotifIdsRef.current.has(item.id)) {
-            try {
-              new window.Notification(item.title, {
-                body: item.message,
-                icon: '/images/brand/logo.png',
-              });
-            } catch {
-              // ignore browser notification failures
+            showToast(`${item.title}: ${item.message}`, 'info');
+            if (desktopPerm === 'granted' && 'Notification' in window) {
+              try {
+                new window.Notification(item.title, {
+                  body: item.message,
+                  icon: '/images/brand/logo.png',
+                });
+              } catch {
+                // ignore browser notification failures
+              }
             }
           }
         }

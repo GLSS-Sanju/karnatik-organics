@@ -71,7 +71,7 @@ def serialize_store_info(
         promo_banner_enabled=row.promo_banner_enabled,
         promo_banner_text=row.promo_banner_text,
         promo_offer_percent=Decimal(row.promo_offer_percent or 0),
-        promo_offer_code=row.promo_offer_code or "",
+        promo_offer_code=(row.promo_offer_code or "") if include_admin_secrets else "",
         promo_starts_at=row.promo_starts_at,
         promo_ends_at=row.promo_ends_at,
         promo_offer_live=is_promo_offer_live(row),

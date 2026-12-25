@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Karnatik Organics — Standalone SQLite (LiteSQL) Schema Export
 -- Alembic Head Revision: 0007_product_videos
--- Generated: 2026-12-25 05:53:51 UTC
+-- Generated: 2026-12-25 06:49:52 UTC
 -- Compatible with: SQLite 3.35+ / PHP pdo_sqlite / Python sqlite3
 -- =============================================================================
 
@@ -63,6 +63,28 @@ CREATE TABLE IF NOT EXISTS coupons (
 	UNIQUE (code)
 );
 CREATE INDEX IF NOT EXISTS ix_coupons_code ON coupons (code);
+
+-- Table: custom_pages
+CREATE TABLE IF NOT EXISTS custom_pages (
+	id CHAR(32) NOT NULL, 
+	title VARCHAR(160) NOT NULL, 
+	slug VARCHAR(120) NOT NULL, 
+	status VARCHAR(20) NOT NULL, 
+	show_in_menu BOOLEAN NOT NULL, 
+	menu_label VARCHAR(60), 
+	menu_order INTEGER NOT NULL, 
+	seo_title VARCHAR(160), 
+	seo_description VARCHAR(320), 
+	draft_blocks_json TEXT NOT NULL, 
+	published_blocks_json TEXT, 
+	published_at DATETIME, 
+	created_at DATETIME NOT NULL, 
+	updated_at DATETIME NOT NULL, 
+	PRIMARY KEY (id), 
+	CONSTRAINT ck_custom_pages_status CHECK (status IN ('draft', 'published')), 
+	UNIQUE (slug)
+);
+CREATE INDEX IF NOT EXISTS ix_custom_pages_status_menu_order ON custom_pages (status, show_in_menu, menu_order);
 
 -- Table: festival_themes
 CREATE TABLE IF NOT EXISTS festival_themes (
@@ -146,6 +168,34 @@ CREATE TABLE IF NOT EXISTS roles (
 	PRIMARY KEY (id), 
 	UNIQUE (name)
 );
+
+-- Table: spin_wheel_config
+CREATE TABLE IF NOT EXISTS spin_wheel_config (
+	id INTEGER NOT NULL, 
+	is_enabled BOOLEAN NOT NULL, 
+	title VARCHAR(120) NOT NULL, 
+	subtitle VARCHAR(240) NOT NULL, 
+	max_spins_per_customer INTEGER NOT NULL, 
+	updated_at DATETIME NOT NULL, 
+	PRIMARY KEY (id), 
+	CONSTRAINT ck_spin_wheel_config_singleton CHECK (id = 1)
+);
+
+-- Table: spin_wheel_slices
+CREATE TABLE IF NOT EXISTS spin_wheel_slices (
+	id CHAR(32) NOT NULL, 
+	label VARCHAR(80) NOT NULL, 
+	prize_type VARCHAR(20) NOT NULL, 
+	discount_percent NUMERIC(5, 2) NOT NULL, 
+	reward_note VARCHAR(160), 
+	color_hex VARCHAR(7) NOT NULL, 
+	weight INTEGER NOT NULL, 
+	display_order INTEGER NOT NULL, 
+	created_at DATETIME NOT NULL, 
+	PRIMARY KEY (id), 
+	CONSTRAINT ck_spin_wheel_slices_prize_type CHECK (prize_type IN ('percent_off', 'free_item', 'better_luck'))
+);
+CREATE INDEX IF NOT EXISTS ix_spin_wheel_slices_order ON spin_wheel_slices (display_order);
 
 -- Table: store_settings
 CREATE TABLE IF NOT EXISTS store_settings (
@@ -436,6 +486,23 @@ CREATE TABLE IF NOT EXISTS role_permissions (
 	FOREIGN KEY(role_id) REFERENCES roles (id) ON DELETE CASCADE, 
 	FOREIGN KEY(permission_id) REFERENCES permissions (id) ON DELETE CASCADE
 );
+
+-- Table: spin_wheel_entries
+CREATE TABLE IF NOT EXISTS spin_wheel_entries (
+	id CHAR(32) NOT NULL, 
+	user_id CHAR(32) NOT NULL, 
+	slice_id CHAR(32), 
+	prize_label VARCHAR(80) NOT NULL, 
+	prize_type VARCHAR(20) NOT NULL, 
+	discount_percent NUMERIC(5, 2) NOT NULL, 
+	reward_note VARCHAR(160), 
+	is_redeemed BOOLEAN NOT NULL, 
+	created_at DATETIME NOT NULL, 
+	PRIMARY KEY (id), 
+	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE, 
+	FOREIGN KEY(slice_id) REFERENCES spin_wheel_slices (id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS ix_spin_wheel_entries_user_created ON spin_wheel_entries (user_id, created_at);
 
 -- Table: user_sessions
 CREATE TABLE IF NOT EXISTS user_sessions (

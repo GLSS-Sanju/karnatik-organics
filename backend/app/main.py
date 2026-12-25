@@ -41,7 +41,7 @@ def create_app() -> FastAPI:
         ),
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "X-CSRF-Token"],
+        allow_headers=["Content-Type", "X-CSRF-Token", "X-Idempotency-Key"],
     )
 
     @app.middleware("http")
@@ -70,7 +70,13 @@ def create_app() -> FastAPI:
                 path.endswith("/images") and request.method == "POST"
             ) or (path.endswith("/replace") and request.method == "PUT")
             is_banner_upload = (
-                path.startswith(("/api/v1/admin/home-banners", "/api/v1/admin/festivals"))
+                path.startswith(
+                    (
+                        "/api/v1/admin/home-banners",
+                        "/api/v1/admin/festivals",
+                        "/api/v1/admin/pages/media/image",
+                    )
+                )
                 and request.method in ("POST", "PATCH")
             )
             if is_video_upload:

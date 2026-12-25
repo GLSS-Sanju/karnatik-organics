@@ -15,6 +15,14 @@ export class ApiError extends Error {
   }
 }
 
+const RAW_API_BASE = (import.meta.env?.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+
+export function resolveApiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  if (!RAW_API_BASE) return path;
+  return `${RAW_API_BASE}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
 let cachedCsrfToken: string | null = null;
 
 function readCookie(name: string): string | null {
@@ -39,9 +47,21 @@ export async function ensureCsrfToken(): Promise<string> {
   if (cachedCsrfToken) {
     return cachedCsrfToken;
   }
-  const resp = await fetch('/api/v1/auth/csrf', { credentials: 'include' });
+  const resp = await fetch(resolveApiUrl('/api/v1/auth/csrf'), { credentials: 'include' });
   if (!resp.ok) {
-    throw new ApiError('Unable to initialize security token.', resp.status);
+    throw new ApiError(
+      resp.status === 404
+        ? 'Backend API is not connected on this host. Set VITE_API_BASE_URL to your live FastAPI backend URL.'
+        : 'Unable to initialize security token.',
+      resp.status,
+    );
+  }
+  const ctype = resp.headers.get('content-type') || '';
+  if (ctype.includes('text/html')) {
+    throw new ApiError(
+      'Backend API is not connected on this host (received HTML instead of JSON). Set VITE_API_BASE_URL to your live FastAPI backend URL.',
+      503,
+    );
   }
   const data = (await resp.json()) as { csrf_token: string };
   cachedCsrfToken = data.csrf_token;
@@ -77,7 +97,7 @@ async function requestResponse(
     const timeoutMs = isFormData ? (isVideoPath ? 180000 : 60000) : 15000;
     const timerId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
     try {
-      return await fetch(path, {
+      return await fetch(resolveApiUrl(path), {
         ...options,
         method,
         headers,
@@ -143,6 +163,17 @@ async function requestResponse(
   return resp;
 }
 
+async function parseJsonSafe<T>(resp: Response): Promise<T> {
+  const ctype = resp.headers.get('content-type') || '';
+  if (resp.status !== 204 && ctype.includes('text/html')) {
+    throw new ApiError(
+      'Backend API is not connected on this host (received HTML instead of JSON). Configure VITE_API_BASE_URL or connect your live FastAPI backend.',
+      503,
+    );
+  }
+  return (await resp.json()) as T;
+}
+
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {}
@@ -151,7 +182,7 @@ export async function apiFetch<T>(
   if (resp.status === 204) {
     return undefined as T;
   }
-  return (await resp.json()) as T;
+  return parseJsonSafe<T>(resp);
 }
 
 export async function apiFetchWithHeaders<T>(
@@ -162,7 +193,7 @@ export async function apiFetchWithHeaders<T>(
   if (resp.status === 204) {
     return { data: undefined as T, headers: resp.headers };
   }
-  const data = (await resp.json()) as T;
+  const data = await parseJsonSafe<T>(resp);
   return { data, headers: resp.headers };
 }
 
