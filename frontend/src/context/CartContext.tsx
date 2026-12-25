@@ -139,6 +139,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const addToCart = useCallback(
     async (product: ProductSummary, quantity = 1) => {
+      if (!Number.isInteger(quantity) || quantity < 1) {
+        throw new Error('Quantity must be a whole number of at least 1.');
+      }
       if (customer) {
         const data = await apiFetch<Cart>('/api/v1/cart/items', {
           method: 'POST',
@@ -185,6 +188,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const updateQuantity = useCallback(
     async (productId: string, quantity: number) => {
+      if (!Number.isInteger(quantity)) {
+        throw new Error('Quantity must be a whole number.');
+      }
       if (customer) {
         const data = await apiFetch<Cart>(`/api/v1/cart/items/${productId}`, {
           method: 'PATCH',
