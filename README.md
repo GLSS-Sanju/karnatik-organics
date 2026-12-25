@@ -2,9 +2,7 @@
 
 > **Feel the real. Be the real.**  
 > A self-hosted, multi-page e-commerce storefront and isolated administrator console crafted for **Karnatik Organics** (Shivamogga, Karnataka, India). Built to run on a business-owned physical server using **MySQL / MariaDB or PostgreSQL**, **FastAPI**, **React + TypeScript**, **Nginx**, and **local filesystem storage** — with zero paid cloud services, Docker, or Kubernetes.
-
----
-
+ 
 ## Technology Stack
 
 | Layer | Technology | Details |
