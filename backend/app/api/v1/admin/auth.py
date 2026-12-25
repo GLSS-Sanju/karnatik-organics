@@ -28,12 +28,20 @@ from app.core.security import (
     generate_opaque_token,
     generate_totp_secret,
     hash_lookup_key,
+    hash_password,
     hash_token,
+    validate_password_strength,
     verify_password,
     verify_totp_code,
 )
 from app.models.user import AdminUser, Role, RolePermission, User, UserSession
-from app.schemas.auth import AdminLoginRequest, AdminMeOut, TOTPSetupOut, TOTPVerifyRequest
+from app.schemas.auth import (
+    AdminLoginRequest,
+    AdminMeOut,
+    AdminUpdateCredentialsIn,
+    TOTPSetupOut,
+    TOTPVerifyRequest,
+)
 
 router = APIRouter(prefix="/admin/auth", tags=["admin-auth"])
 
@@ -45,21 +53,34 @@ def admin_login(
     response: Response,
     db: Session = Depends(get_db),
 ) -> AdminMeOut:
-    """Authenticate admin or staff account with strict rate limiting and optional TOTP."""
+    """Authenticate admin or staff account via email or username with strict rate limiting & TOTP."""
     ip = get_client_ip(request)
-    email_digest = hash_lookup_key(payload.email, purpose="email")
+    identifier = payload.email.strip().lower()
+    is_email = "@" in identifier
+    ident_digest = hash_lookup_key(identifier, purpose="email" if is_email else "admin_username")
     rate_limiter.check("admin_login_ip", ip, max_requests=10, window_seconds=300)
-    rate_limiter.check("admin_login_acct", f"{ip}:{email_digest[:16]}", max_requests=5, window_seconds=300)
+    rate_limiter.check("admin_login_acct", f"{ip}:{ident_digest[:16]}", max_requests=5, window_seconds=300)
 
-    user = db.execute(
-        select(User).where(User.email_hash == email_digest, User.user_type == "admin")
-    ).scalar_one_or_none()
+    user: Optional[User] = None
+    if is_email:
+        user = db.execute(
+            select(User).where(User.email_hash == ident_digest, User.user_type == "admin")
+        ).scalar_one_or_none()
+    else:
+        matched_admin = db.execute(
+            select(AdminUser).where(AdminUser.username_hash == ident_digest)
+        ).scalar_one_or_none()
+        if matched_admin:
+            user = db.execute(
+                select(User).where(User.id == matched_admin.user_id, User.user_type == "admin")
+            ).scalar_one_or_none()
+
     if not user or not verify_password(payload.password, user.password_hash):
         write_audit_log(
             db,
             action="admin.login_failed",
             resource_type="admin_auth",
-            details={"email_hash": email_digest[:16]},
+            details={"ident_hash": ident_digest[:16]},
             request=request,
         )
         db.commit()
@@ -148,6 +169,7 @@ def admin_login(
     return AdminMeOut(
         id=user.id,
         email=user.email,
+        username=admin_user.username,
         display_name=admin_user.display_name,
         role=admin_user.role.name,
         permissions=perms,
@@ -208,6 +230,7 @@ def admin_session_status(
         "admin": AdminMeOut(
             id=session.user.id,
             email=session.user.email,
+            username=admin_user.username,
             display_name=admin_user.display_name,
             role=admin_user.role.name,
             permissions=perms,
@@ -222,10 +245,117 @@ def get_admin_me(principal: AdminPrincipal = Depends(get_current_admin)) -> Admi
     return AdminMeOut(
         id=principal.user.id,
         email=principal.user.email,
+        username=principal.admin_user.username,
         display_name=principal.admin_user.display_name,
         role=principal.role_name,
         permissions=sorted(principal.permissions),
         totp_enabled=principal.admin_user.totp_enabled,
+    )
+
+
+@router.patch("/credentials", response_model=AdminMeOut, dependencies=[Depends(require_csrf)])
+def update_own_admin_credentials(
+    payload: AdminUpdateCredentialsIn,
+    request: Request,
+    principal: AdminPrincipal = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+    raw_token: Optional[str] = Cookie(default=None, alias=ADMIN_SESSION_COOKIE),
+) -> AdminMeOut:
+    """Allow an authenticated admin to update own username, email, display name, and password."""
+    user = db.execute(select(User).where(User.id == principal.user.id)).scalar_one()
+    admin_user = db.execute(select(AdminUser).where(AdminUser.user_id == user.id)).scalar_one()
+
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Current password is incorrect.",
+        )
+
+    if admin_user.totp_enabled and not verify_totp_code(admin_user.totp_secret_encrypted, payload.totp_code):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Valid TOTP 2FA code required to update administrator credentials.",
+        )
+
+    changed_fields = []
+    if payload.display_name and payload.display_name != admin_user.display_name:
+        admin_user.display_name = payload.display_name
+        changed_fields.append("display_name")
+
+    if payload.email:
+        new_eh = hash_lookup_key(payload.email, purpose="email")
+        if new_eh != user.email_hash:
+            conflict = db.execute(select(User.id).where(User.email_hash == new_eh, User.id != user.id)).first()
+            if conflict:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Another account already uses this email address.",
+                )
+            user.email = payload.email
+            user.email_hash = new_eh
+            changed_fields.append("email")
+
+    if payload.username:
+        new_uh = hash_lookup_key(payload.username, purpose="admin_username")
+        if new_uh != admin_user.username_hash:
+            conflict = db.execute(
+                select(AdminUser.id).where(
+                    AdminUser.username_hash == new_uh,
+                    AdminUser.id != admin_user.id,
+                )
+            ).first()
+            if conflict:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Another administrator already uses this username.",
+                )
+            admin_user.username = payload.username
+            admin_user.username_hash = new_uh
+            changed_fields.append("username")
+
+    if payload.new_password:
+        pw_err = validate_password_strength(payload.new_password, email=user.email)
+        if pw_err:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=pw_err)
+        uname_plain = (admin_user.username or "").lower()
+        if uname_plain and len(uname_plain) >= 3 and uname_plain in payload.new_password.lower():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Password must not contain your admin username.",
+            )
+        user.password_hash = hash_password(payload.new_password)
+        changed_fields.append("password")
+
+        # Revoke other sessions when password changes
+        current_digest = hash_token(raw_token) if raw_token else None
+        for sess in db.execute(
+            select(UserSession).where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))
+        ).scalars():
+            if not current_digest or sess.token_hash != current_digest:
+                sess.revoked_at = utcnow()
+
+    now = utcnow()
+    user.updated_at = now
+    admin_user.updated_at = now
+    write_audit_log(
+        db,
+        action="admin.credentials_updated",
+        resource_type="admin_user",
+        resource_id=str(user.id),
+        actor_user_id=user.id,
+        actor_role=principal.role_name,
+        details={"changed_fields": changed_fields},
+        request=request,
+    )
+    db.commit()
+    return AdminMeOut(
+        id=user.id,
+        email=user.email,
+        username=admin_user.username,
+        display_name=admin_user.display_name,
+        role=principal.role_name,
+        permissions=sorted(principal.permissions),
+        totp_enabled=admin_user.totp_enabled,
     )
 
 

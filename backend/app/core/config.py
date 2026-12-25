@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -34,12 +34,19 @@ class Settings(BaseSettings):
 
     cookie_secure: bool = Field(default=False)
     cors_allowed_origins: str = Field(
-        default="http://localhost:5173,http://127.0.0.1:5173"
+        default="http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:8080"
     )
     public_base_url: str = Field(default="http://localhost:5173")
 
     upload_dir: str = Field(default=str(PROJECT_ROOT / "storage" / "products"))
+    home_upload_dir: str = Field(default=str(PROJECT_ROOT / "storage" / "home"))
     max_upload_bytes: int = Field(default=5 * 1024 * 1024)
+    max_banner_upload_bytes: int = Field(default=15 * 1024 * 1024)
+    max_video_upload_bytes: int = Field(default=200 * 1024 * 1024)
+    max_video_duration_seconds: int = Field(default=120)
+    ffmpeg_timeout_seconds: int = Field(default=300)
+    ffmpeg_path: str = Field(default="ffmpeg")
+    ffprobe_path: str = Field(default="ffprobe")
 
     bootstrap_admin_email: str = Field(default="admin@karnatikorganics.local")
     bootstrap_admin_password: str = Field(default="")
@@ -59,6 +66,25 @@ class Settings(BaseSettings):
     session_customer_remember_days: int = Field(default=14)
     session_admin_hours: int = Field(default=8)
     password_reset_minutes: int = Field(default=15)
+
+    # Database connection pool & query timeout tuning (100k-user scale readiness)
+    db_pool_size: int = Field(default=10, ge=1, le=100)
+    db_max_overflow: int = Field(default=20, ge=0, le=200)
+    db_pool_timeout_seconds: int = Field(default=15, ge=1, le=120)
+    db_pool_recycle_seconds: int = Field(default=1800, ge=60, le=7200)
+    db_statement_timeout_ms: int = Field(default=15000, ge=1000, le=120000)
+
+    # Optional local Redis URL for cross-worker rate limits & public response caching
+    redis_url: str = Field(default="")
+    cache_ttl_public_seconds: int = Field(default=60, ge=5, le=3600)
+
+    # Stability controls (request timeout, external media worker, disk readiness floor)
+    request_timeout_seconds: int = Field(default=30, ge=5, le=300)
+    external_media_worker: bool = Field(default=False)
+    min_free_disk_mb: int = Field(default=512, ge=64, le=102400)
+
+    # Mandatory admin TOTP 2FA (defaults to True in production when unset)
+    require_admin_2fa: Optional[bool] = Field(default=None)
 
     @field_validator("app_env")
     @classmethod
@@ -89,6 +115,12 @@ class Settings(BaseSettings):
         return self.app_env == "production"
 
     @property
+    def admin_2fa_enforced(self) -> bool:
+        if self.require_admin_2fa is not None:
+            return bool(self.require_admin_2fa)
+        return self.is_production
+
+    @property
     def cors_origins_list(self) -> List[str]:
         return [
             origin.strip().rstrip("/")
@@ -99,6 +131,13 @@ class Settings(BaseSettings):
     @property
     def resolved_upload_dir(self) -> Path:
         raw = Path(self.upload_dir)
+        if raw.is_absolute():
+            return raw.resolve()
+        return (BASE_DIR / raw).resolve()
+
+    @property
+    def resolved_home_upload_dir(self) -> Path:
+        raw = Path(self.home_upload_dir)
         if raw.is_absolute():
             return raw.resolve()
         return (BASE_DIR / raw).resolve()

@@ -118,3 +118,100 @@
     animation: none;
   }
 }
+
+/* Seamless pure-CSS scrolling ticker strip */
+@keyframes koTickerScrollRtl {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes koTickerScrollLtr {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.ko-ticker-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  animation-duration: var(--ko-ticker-duration, 28s);
+}
+
+.ko-ticker-rtl {
+  animation-name: koTickerScrollRtl;
+}
+
+.ko-ticker-ltr {
+  animation-name: koTickerScrollLtr;
+}
+
+.ko-ticker-wrapper:hover .ko-ticker-track,
+.ko-ticker-paused .ko-ticker-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ko-ticker-track {
+    animation: none !important;
+    transform: none !important;
+    width: auto;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+
+/* Gentle CSS snow pile accents for winter/Christmas themes (non-blocking, pure CSS) */
+html[data-festival-snow-pile='true'] header.sticky::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 7px;
+  background-image:
+    radial-gradient(ellipse 26px 6px at 10% 40%, rgba(255, 255, 255, 0.92) 0%, transparent 72%),
+    radial-gradient(ellipse 38px 7px at 32% 35%, rgba(241, 245, 249, 0.9) 0%, transparent 74%),
+    radial-gradient(ellipse 28px 6px at 58% 40%, rgba(255, 255, 255, 0.92) 0%, transparent 72%),
+    radial-gradient(ellipse 40px 7px at 84% 35%, rgba(241, 245, 249, 0.9) 0%, transparent 74%);
+  z-index: 41;
+}
+html[data-festival-snow-pile='true'] .card-surface {
+  position: relative;
+}
+html[data-festival-snow-pile='true'] .card-surface::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  top: -3px;
+  left: 14px;
+  right: 14px;
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.88) 16%,
+    rgba(240, 249, 255, 0.94) 50%,
+    rgba(255, 255, 255, 0.85) 84%,
+    transparent 100%
+  );
+  opacity: 0.9;
+  z-index: 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-festival-snow-pile='true'] header.sticky::after,
+  html[data-festival-snow-pile='true'] .card-surface::before {
+    display: none;
+  }
+}

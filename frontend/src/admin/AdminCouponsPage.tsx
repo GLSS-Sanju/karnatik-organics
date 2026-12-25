@@ -1,0 +1,321 @@
+import React, { useEffect, useState } from 'react';
+import { Sparkles, Tag, Trash2 } from 'lucide-react';
+import { apiFetch, formatInr } from '../api/client';
+import { SEOHead } from '../components/SEOHead';
+import { useAdminAuth } from '../context/AdminAuthContext';
+import { useToast } from '../context/ToastContext';
+import type { CouponItem } from '../types';
+import { AdminLayout } from './AdminLayout';
+
+export function AdminCouponsPage() {
+  const { hasPermission } = useAdminAuth();
+  const { showToast } = useToast();
+
+  const [coupons, setCoupons] = useState<CouponItem[]>([]);
+  const [code, setCode] = useState('FESTIVAL27');
+  const [description, setDescription] = useState('Festival Offer — 10% to 15% Off');
+  const [discountMode, setDiscountMode] = useState<'fixed' | 'lucky_range'>('lucky_range');
+  const [discountPercent, setDiscountPercent] = useState('10');
+  const [luckyMin, setLuckyMin] = useState('10');
+  const [luckyMax, setLuckyMax] = useState('15');
+  const [minOrder, setMinOrder] = useState('0');
+  const [maxRedemptions, setMaxRedemptions] = useState('10');
+  const [singleUse, setSingleUse] = useState(true);
+  const [isPromoted, setIsPromoted] = useState(true);
+  const [validUntil, setValidUntil] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const loadCoupons = async () => {
+    const res = await apiFetch<CouponItem[]>('/api/v1/admin/coupons');
+    setCoupons(Array.isArray(res) ? res : []);
+  };
+
+  useEffect(() => {
+    if (hasPermission('coupons.manage')) {
+      void loadCoupons().catch(() => setCoupons([]));
+    }
+  }, [hasPermission]);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await apiFetch<CouponItem>('/api/v1/admin/coupons', {
+        method: 'POST',
+        body: JSON.stringify({
+          code: code.trim().toUpperCase(),
+          description: description.trim(),
+          discount_mode: discountMode,
+          discount_percent: Number(discountPercent || 10),
+          lucky_min_percent: Number(luckyMin || 10),
+          lucky_max_percent: Number(luckyMax || 15),
+          min_order_inr: Number(minOrder || 0),
+          max_redemptions: maxRedemptions.trim() ? Number(maxRedemptions) : null,
+          single_use_per_user: singleUse,
+          is_promoted: isPromoted,
+          is_active: true,
+          valid_until: validUntil ? `${validUntil}T23:59:59Z` : null,
+        }),
+      });
+      await loadCoupons();
+      showToast('Coupon created successfully.', 'success');
+      setCode('');
+      setDescription('');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to create coupon.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleActive = async (c: CouponItem) => {
+    try {
+      await apiFetch(`/api/v1/admin/coupons/${c.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_active: !c.is_active }),
+      });
+      await loadCoupons();
+      showToast(`Coupon ${c.code} ${!c.is_active ? 'activated' : 'paused'}.`, 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Update failed.', 'error');
+    }
+  };
+
+  const handleDelete = async (c: CouponItem) => {
+    try {
+      await apiFetch(`/api/v1/admin/coupons/${c.id}`, { method: 'DELETE' });
+      await loadCoupons();
+      showToast(`Coupon ${c.code} deleted.`, 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Delete failed.', 'error');
+    }
+  };
+
+  return (
+    <AdminLayout>
+      <SEOHead
+        title="Admin — Coupons & Offers"
+        description="Manage single-use, limited-member, and lucky festival discount coupons."
+        canonicalPath="/admin/coupons"
+        noIndex
+      />
+
+      <h1 className="text-3xl font-bold">Festival Coupons &amp; Promotional Offers</h1>
+      <p className="mt-1 text-xs text-[var(--text-muted)]">
+        Create single-use promo codes, cap total member redemptions (e.g., first 10 members), or offer
+        a fair 10%–15% lucky discount.
+      </p>
+
+      <div className="mt-6 grid gap-8 lg:grid-cols-3">
+        <form onSubmit={handleCreate} className="card-surface space-y-4 p-6">
+          <div className="flex items-center gap-2 text-[var(--brand-primary)]">
+            <Tag className="h-5 w-5" />
+            <h2 className="text-xl font-bold text-[var(--text-primary)]">Create Coupon Code</h2>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold">Coupon Code</label>
+            <input
+              type="text"
+              required
+              placeholder="FESTIVAL27"
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              className="input-field mt-1 uppercase"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold">Offer Description</label>
+            <input
+              type="text"
+              required
+              placeholder="Festival Offer — Get 10% to 15% Off"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="input-field mt-1"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold">Discount Mode</label>
+            <select
+              value={discountMode}
+              onChange={(e) => setDiscountMode(e.target.value as 'fixed' | 'lucky_range')}
+              className="input-field mt-1 text-sm"
+            >
+              <option value="lucky_range">Lucky Range (e.g. 10% to 15% Off)</option>
+              <option value="fixed">Fixed Percentage</option>
+            </select>
+          </div>
+
+          {discountMode === 'fixed' ? (
+            <div>
+              <label className="block text-xs font-semibold">Discount (%)</label>
+              <input
+                type="number"
+                min="1"
+                max="90"
+                step="0.01"
+                value={discountPercent}
+                onChange={(e) => setDiscountPercent(e.target.value)}
+                className="input-field mt-1"
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold">Lucky Min (%)</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="90"
+                  value={luckyMin}
+                  onChange={(e) => setLuckyMin(e.target.value)}
+                  className="input-field mt-1"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold">Lucky Max (%)</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="90"
+                  value={luckyMax}
+                  onChange={(e) => setLuckyMax(e.target.value)}
+                  className="input-field mt-1"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold">Max Members Limit</label>
+              <input
+                type="number"
+                min="1"
+                placeholder="10 (blank = unlimited)"
+                value={maxRedemptions}
+                onChange={(e) => setMaxRedemptions(e.target.value)}
+                className="input-field mt-1"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold">Min Order (INR)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={minOrder}
+                onChange={(e) => setMinOrder(e.target.value)}
+                className="input-field mt-1"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold">Valid Until (Optional)</label>
+            <input
+              type="date"
+              value={validUntil}
+              onChange={(e) => setValidUntil(e.target.value)}
+              className="input-field mt-1"
+            />
+          </div>
+
+          <div className="space-y-2 text-xs">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={singleUse}
+                onChange={(e) => setSingleUse(e.target.checked)}
+              />
+              Single use per customer account (strictly enforced)
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={isPromoted}
+                onChange={(e) => setIsPromoted(e.target.checked)}
+              />
+              Promote on Storefront Deals &amp; Offers banner
+            </label>
+          </div>
+
+          <button type="submit" disabled={saving} className="btn-primary w-full">
+            {saving ? 'Creating...' : 'Publish Coupon Code'}
+          </button>
+        </form>
+
+        <div className="card-surface p-6 lg:col-span-2">
+          <h2 className="text-xl font-bold">Active &amp; Scheduled Coupons</h2>
+          {coupons.length === 0 ? (
+            <p className="mt-4 text-sm text-[var(--text-muted)]">No coupons created yet.</p>
+          ) : (
+            <div className="mt-4 space-y-3 text-sm">
+              {coupons.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--border-subtle)] p-4"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-lg bg-[var(--accent-pastel)] px-2.5 py-0.5 font-mono font-bold text-[var(--brand-primary)]">
+                        {c.code}
+                      </span>
+                      <span className="text-xs font-semibold text-amber-700 dark:text-amber-300 inline-flex items-center gap-1">
+                        <Sparkles className="h-3.5 w-3.5" />
+                        {c.discount_mode === 'lucky_range'
+                          ? `${c.lucky_min_percent}% – ${c.lucky_max_percent}% Lucky`
+                          : `${c.discount_percent}% Off`}
+                      </span>
+                      {c.single_use_per_user && (
+                        <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px]">
+                          1x / customer
+                        </span>
+                      )}
+                      {c.is_promoted && (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+                          Promoted
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-[var(--text-muted)]">{c.description}</p>
+                    <p className="mt-1 text-xs">
+                      Redeemed:{' '}
+                      <strong>
+                        {c.redemptions_count}
+                        {c.max_redemptions ? ` / ${c.max_redemptions} members` : ' (Unlimited)'}
+                      </strong>
+                      {Number.parseFloat(c.min_order_inr) > 0 &&
+                        ` • Min order ${formatInr(c.min_order_inr)}`}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleActive(c)}
+                      className="btn-secondary px-3 py-1 text-xs"
+                    >
+                      {c.is_active ? 'Pause' : 'Activate'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(c)}
+                      aria-label={`Delete ${c.code}`}
+                      className="btn-secondary px-2.5 py-1 text-xs text-[var(--status-danger)]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </AdminLayout>
+  );
+}

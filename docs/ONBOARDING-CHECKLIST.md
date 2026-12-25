@@ -14,16 +14,17 @@ A live automated view of steps **2–5** also appears inside your **Admin Consol
 
 ## 2. Administrator Security & Two-Factor Authentication
 
-- [ ] **Rotate Initial Admin Password:** Sign in at `/admin/login` using your `BOOTSTRAP_ADMIN_EMAIL` and change the bootstrap password immediately if still using an initial value.
+- [ ] **Rotate Initial Admin Username & Password:** Sign in at `/admin/login` using your `BOOTSTRAP_ADMIN_EMAIL` (or username) and immediately update your username, email, and password.
 - [ ] **Enable TOTP 2FA:** Open **Admin Console → Settings & 2FA (`/admin/settings`)**, scan the TOTP QR/secret in an authenticator app (Google Authenticator / Aegis / Authy), and verify your 6-digit code.
-- [ ] **Create Staff Accounts Carefully:** Keep staff on least-privilege roles (`order_staff` or `store_manager`), reserving `super_admin` for owners.
+- [ ] **Create Additional Admin / Staff Accounts:** Add scoped staff (`order_staff` or `store_manager`) and reserve `super_admin` for owners.
+- [ ] **Configure Notifications & CRM:** Set optional `ntfy` mobile push URL and/or SMTP email settings, and review the `10–25` day CRM two-stage follow-up defaults and `15`-minute low-stock hold window.
 - [ ] **Inspect Audit Logs:** Verify sign-ins and configuration updates appear in `/admin/audit-logs`.
 
 ## 3. Store Identity, Legal & Customer Contact Setup
 
 - [ ] **Verify Business Details (`/admin/settings`):** Confirm `business_name`, `business_email`, `business_phone` (used for one-tap **Call Us** links), `whatsapp_number`, and `business_address`.
 - [ ] **Configure Optional Map & Newsletter:** Only leave `newsletter_enabled = true` or set a valid `https://www.google.com/maps/embed...` URL once verified.
-- [ ] **Review Legal Pages:** Read through `/terms` and `/privacy` to verify business policies match your real dispatch, return, and support practices.
+- [ ] **Review Legal Pages:** Read through `/terms`, `/privacy`, and `/refund-policy` to verify business policies match your real dispatch, return, 24-hour cancel lock, and support practices.
 - [ ] **Test Contact Form (`/contact`):** Submit a test inquiry and verify it appears under **Contact Messages** inside `/admin/settings`.
 
 ## 4. Product Catalogue, Photography & Pricing

@@ -1,8 +1,18 @@
 """Export all SQLAlchemy ORM models for Alembic metadata discovery."""
 
+from app.models.festival import FestivalTheme
+from app.models.homepage import (
+    HomeBanner,
+    HomeVideo,
+    TickerItem,
+)
 from app.models.operations import (
+    AdminNotification,
     AuditLog,
     ContactMessage,
+    CrmFollowup,
+    CustomerNotification,
+    InvestmentRecord,
     NewsletterSubscriber,
     StoreSettings,
 )
@@ -10,6 +20,10 @@ from app.models.order import (
     Address,
     Cart,
     CartItem,
+    Coupon,
+    CouponRedemption,
+    CustomerPaymentPreference,
+    InventoryReservation,
     Order,
     OrderItem,
     OrderStatusHistory,
@@ -21,7 +35,9 @@ from app.models.product import (
     InventoryTransaction,
     Product,
     ProductImage,
+    ProductVideo,
     Review,
+    WishlistItem,
 )
 from app.models.user import (
     AdminUser,
@@ -46,9 +62,11 @@ __all__ = [
     "Category",
     "Product",
     "ProductImage",
+    "ProductVideo",
     "Inventory",
     "InventoryTransaction",
     "Review",
+    "WishlistItem",
     "Address",
     "Cart",
     "CartItem",
@@ -56,8 +74,20 @@ __all__ = [
     "OrderItem",
     "Payment",
     "OrderStatusHistory",
+    "InventoryReservation",
+    "Coupon",
+    "CouponRedemption",
+    "CustomerPaymentPreference",
     "AuditLog",
     "ContactMessage",
     "NewsletterSubscriber",
     "StoreSettings",
+    "AdminNotification",
+    "CustomerNotification",
+    "CrmFollowup",
+    "InvestmentRecord",
+    "HomeBanner",
+    "TickerItem",
+    "HomeVideo",
+    "FestivalTheme",
 ]

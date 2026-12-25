@@ -2,6 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   ArrowUp,
+  Check,
+  Clock,
+  Copy,
   Leaf,
   Mail,
   Menu,
@@ -20,6 +23,8 @@ import { useCart } from '../context/CartContext';
 import { useStoreInfo } from '../context/StoreContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
+import { CookieConsentBanner } from './CookieConsentBanner';
+import { FestivalThemeLayer } from './FestivalThemeLayer';
 
 const NAV_LINKS = [
   { to: '/', label: 'Home' },
@@ -42,12 +47,53 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterBusy, setNewsletterBusy] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
+  const [copiedPromo, setCopiedPromo] = useState(false);
+  const [countdownLabel, setCountdownLabel] = useState('');
 
   useEffect(() => {
     const onScroll = () => setShowBackToTop(window.scrollY > 360);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+
+  useEffect(() => {
+    if (!storeInfo.promo_offer_live || !storeInfo.promo_ends_at) {
+      setCountdownLabel('');
+      return;
+    }
+    const updateTimer = () => {
+      const diffMs = new Date(storeInfo.promo_ends_at as string).getTime() - Date.now();
+      if (Number.isNaN(diffMs) || diffMs <= 0) {
+        setCountdownLabel('');
+        return;
+      }
+      const totalSec = Math.floor(diffMs / 1000);
+      const d = Math.floor(totalSec / 86400);
+      const h = Math.floor((totalSec % 86400) / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      const hh = String(h).padStart(2, '0');
+      const mm = String(m).padStart(2, '0');
+      const ss = String(s).padStart(2, '0');
+      setCountdownLabel(d > 0 ? `${d}d ${hh}h ${mm}m left` : `${hh}:${mm}:${ss} left`);
+    };
+    updateTimer();
+    const timer = window.setInterval(updateTimer, 1000);
+    return () => window.clearInterval(timer);
+  }, [storeInfo.promo_offer_live, storeInfo.promo_ends_at]);
+
+  const handleCopyPromoCode = async () => {
+    const code = storeInfo.promo_offer_code?.trim();
+    if (!code) return;
+    try {
+      await navigator.clipboard?.writeText(code);
+      setCopiedPromo(true);
+      showToast(`Offer code ${code} copied — apply it at checkout!`, 'success');
+      window.setTimeout(() => setCopiedPromo(false), 2000);
+    } catch {
+      showToast(`Use promo code ${code} at checkout!`, 'info');
+    }
+  };
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,17 +132,48 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
         Skip to main content
       </a>
 
+      <FestivalThemeLayer />
+
       <div className="bg-[#183D27] px-4 py-2 text-xs font-medium tracking-wide text-[#F8F5EB]">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-6 gap-y-1 sm:justify-between sm:px-2 lg:px-4">
-          <span className="hidden sm:inline-block sm:w-36" aria-hidden="true" />
-          <Link
-            to="/shop"
-            className="inline-flex items-center gap-2 text-center transition-opacity hover:opacity-90"
-          >
-            <Leaf className="h-3.5 w-3.5 text-[#C6A65B]" aria-hidden="true" />
-            <span>Discover the goodness of nature with our handmade organic soaps.</span>
-            <span aria-hidden="true" className="text-[#C6A65B]">→</span>
-          </Link>
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-4 gap-y-1 sm:justify-between sm:px-2 lg:px-4">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {storeInfo.promo_offer_live && Number(storeInfo.promo_offer_percent || 0) > 0 && (
+              <span className="rounded-full bg-[#C6A65B] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#183D27]">
+                {Number(storeInfo.promo_offer_percent)}% OFF
+              </span>
+            )}
+            <Link
+              to="/shop"
+              className="inline-flex items-center gap-2 text-center transition-opacity hover:opacity-90"
+            >
+              <Leaf className="h-3.5 w-3.5 text-[#C6A65B]" aria-hidden="true" />
+              <span>
+                {storeInfo.promo_offer_live !== false &&
+                storeInfo.promo_banner_enabled &&
+                storeInfo.promo_banner_text
+                  ? storeInfo.promo_banner_text
+                  : 'Discover the goodness of nature with our handmade organic soaps.'}
+              </span>
+              <span aria-hidden="true" className="text-[#C6A65B]">→</span>
+            </Link>
+            {storeInfo.promo_offer_live && storeInfo.promo_offer_code && (
+              <button
+                type="button"
+                onClick={() => void handleCopyPromoCode()}
+                title="Copy promo code"
+                className="inline-flex items-center gap-1 rounded border border-[#C6A65B]/70 bg-[#214B32] px-2 py-0.5 font-mono text-[11px] font-bold text-[#FFFDF6] hover:bg-[#C6A65B] hover:text-[#183D27]"
+              >
+                <span>{storeInfo.promo_offer_code}</span>
+                {copiedPromo ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+              </button>
+            )}
+            {countdownLabel && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#214B32] px-2 py-0.5 text-[10px] font-semibold text-[#F8F5EB]/90">
+                <Clock className="h-3 w-3 text-[#C6A65B]" aria-hidden="true" />
+                {countdownLabel}
+              </span>
+            )}
+          </div>
           {storeInfo.business_phone ? (
             <a
               href={`tel:${storeInfo.business_phone.replace(/[^+\d]/g, '')}`}
@@ -119,9 +196,16 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
             title={`${storeInfo.business_name} — Feel the real. Be the real.`}
             className="flex shrink-0 items-center gap-2.5 font-serif text-xl font-bold"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#183D27] text-[#F8F5EB] ring-1 ring-[#C6A65B]/50">
-              <Leaf className="h-5 w-5" />
-            </span>
+            <picture className="h-10 w-10 shrink-0">
+              <source srcSet="/images/brand/logo.webp" type="image/webp" />
+              <img
+                src="/images/brand/logo.png"
+                alt={`${storeInfo.business_name} logo`}
+                width={40}
+                height={40}
+                className="h-10 w-10 rounded-full object-contain shadow-sm ring-1 ring-[#C6A65B]/45"
+              />
+            </picture>
             <span className="flex flex-col leading-tight">
               <span className="tracking-tight text-[#183D27] dark:text-[var(--text-primary)]">
                 {storeInfo.business_name}
@@ -330,9 +414,16 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-14 sm:px-6 md:grid-cols-2 lg:grid-cols-4 lg:px-8">
           <div>
             <div className="flex items-center gap-2.5 font-serif text-lg font-bold text-[#FFFDF6]">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#214B32] text-[#C6A65B] ring-1 ring-[#C6A65B]/40">
-                <Leaf className="h-4 w-4" />
-              </span>
+              <picture className="h-11 w-11 shrink-0">
+                <source srcSet="/images/brand/logo.webp" type="image/webp" />
+                <img
+                  src="/images/brand/logo.png"
+                  alt={`${storeInfo.business_name} logo`}
+                  width={44}
+                  height={44}
+                  className="h-11 w-11 rounded-full object-contain shadow-sm ring-1 ring-[#C6A65B]/45"
+                />
+              </picture>
               <span>{storeInfo.business_name}</span>
             </div>
             <p className="mt-2.5 text-xs font-medium tracking-wide text-[#A8B99A]">
@@ -442,6 +533,11 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
                   Privacy Policy
                 </Link>
               </li>
+              <li>
+                <Link to="/refund-policy" className="transition-colors hover:text-[#FFFDF6]">
+                  Refund &amp; Cancellation Policy
+                </Link>
+              </li>
             </ul>
           </div>
 
@@ -498,7 +594,8 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
         <div className="border-t border-white/15 px-4 py-4 text-xs text-[#A8B99A]">
           <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 sm:flex-row sm:px-2">
             <div>
-              © {new Date().getFullYear()} {storeInfo.business_name}. Handmade soaps, rooted in nature.
+              © {new Date().getFullYear()} {storeInfo.business_name}. Original brand photography &amp;
+              handmade soap formulations.
               {' · '}
               <Link to="/admin/login" className="text-[#F8F5EB] underline hover:text-[#C6A65B]">
                 Admin Console
@@ -533,6 +630,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
           <span>Call Us</span>
         </a>
       )}
+      <CookieConsentBanner />
     </div>
   );
 }

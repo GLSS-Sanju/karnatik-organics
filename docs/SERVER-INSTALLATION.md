@@ -10,7 +10,7 @@ Recommended OS: **Ubuntu Server 24.04 LTS** (free, open-source, stable for Postg
 
 ```bash
 sudo apt update && sudo apt upgrade -y
-sudo apt install -y python3 python3-venv python3-pip nodejs npm postgresql postgresql-contrib nginx git ufw fail2ban
+sudo apt install -y python3 python3-venv python3-pip nodejs npm postgresql postgresql-contrib nginx git ufw fail2ban ffmpeg
 ```
 
 Verify versions:
@@ -19,7 +19,22 @@ python3 --version
 psql --version
 nginx -v
 node -v
+ffmpeg -version
+ffprobe -version
 ```
+
+> **Optional HEIC/HEIF Banner Support:** To convert Apple `.heic`/`.heif` banner or poster uploads automatically to WebP, install `pillow-heif` inside `backend/.venv`:
+> ```bash
+> pip install pillow-heif
+> ```
+> **Windows Local Development (FFmpeg):**
+> ```powershell
+> winget install Gyan.FFmpeg
+> # Restart terminal and confirm:
+> ffmpeg -version
+> ffprobe -version
+> ```
+> Or set explicit executable paths via `FFMPEG_PATH` and `FFPROBE_PATH` in `backend/.env`.
 
 ---
 
@@ -59,7 +74,7 @@ node -v
    ```
    Edit `/opt/karnatik-organics/backend/.env`:
    - Set `APP_ENV=production`
-   - Set `DATABASE_URL=postgresql+psycopg://karnatik_user:YOUR_DB_PASSWORD@127.0.0.1:5432/karnatik_organics`
+   - Set `DATABASE_URL=mysql+pymysql://karnatik_user:YOUR_DB_PASSWORD@127.0.0.1:3306/karnatik_organics?charset=utf8mb4` (or `postgresql+psycopg://...` / `sqlite:///.../karnatik_organics.db`; phpMyAdmin DDL also exported at `deploy/sql/karnatik_organics_mysql.sql`)
    - Generate a unique `SECRET_KEY`: `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`
    - Set strong `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`
    - Set `CORS_ALLOWED_ORIGINS` and `PUBLIC_BASE_URL` to your LAN URL or HTTPS domain.
@@ -82,12 +97,17 @@ node -v
 
 ---
 
-## 4. Configure Systemd Service & Nginx
+## 4. Configure Systemd Services & Nginx
 
 ```bash
 sudo cp /opt/karnatik-organics/deploy/systemd/karnatik-api.service /etc/systemd/system/
+sudo cp /opt/karnatik-organics/deploy/systemd/karnatik-media-worker.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now karnatik-api
+sudo systemctl enable --now karnatik-api karnatik-media-worker
+
+# Prepare Nginx anonymous public micro-cache directory
+sudo mkdir -p /var/cache/nginx/karnatik_public
+sudo chown -R www-data:www-data /var/cache/nginx/karnatik_public
 
 sudo cp /opt/karnatik-organics/deploy/nginx/karnatik-organics.conf /etc/nginx/sites-available/karnatik-organics
 sudo ln -sf /etc/nginx/sites-available/karnatik-organics /etc/nginx/sites-enabled/karnatik-organics
@@ -95,6 +115,25 @@ sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t
 sudo systemctl reload nginx
 ```
+
+### Recommended Production `.env` Flags
+- `EXTERNAL_MEDIA_WORKER=true` — isolates FFmpeg video conversion inside `karnatik-media-worker.service` (`Nice=10`, `CPUQuota=100%`, `MemoryMax=1G`).
+- `REQUIRE_ADMIN_2FA=true` — forces TOTP 2FA enrollment on every admin account (defaults to `true` when `APP_ENV=production`).
+- `REDIS_URL=redis://127.0.0.1:6379/0` — enables shared cross-worker rate limits & public response caching (install with `sudo apt install -y redis-server` bound to `127.0.0.1` + `pip install redis`).
+- `MIN_FREE_DISK_MB=512` — monitored by `GET /api/v1/health/ready`.
+
+### Recommended Daily Maintenance Cron Jobs (`crontab -e`)
+```cron
+# Prune expired/revoked sessions & reset tokens daily at 03:15
+15 3 * * * /opt/karnatik-organics/backend/.venv/bin/python /opt/karnatik-organics/backend/scripts/cleanup_expired_sessions.py >> /var/log/karnatik-cleanup.log 2>&1
+
+# Check disk space every hour (warns at 80%, critical at 90%)
+0 * * * * /opt/karnatik-organics/deploy/scripts/check_disk_space.sh /opt/karnatik-organics/storage >> /var/log/karnatik-disk.log 2>&1
+
+# Daily DB + media backup (includes both storage/products and storage/home)
+30 2 * * * /opt/karnatik-organics/deploy/scripts/backup_db_and_media.sh >> /var/log/karnatik-backup.log 2>&1
+```
+*(For MySQL/MariaDB deployments, use `backup_mysql_and_media.sh` instead.)*
 
 ---
 
@@ -149,6 +188,6 @@ Verify these 5 prerequisites before exposing the site publicly:
    sudo apt install -y certbot python3-certbot-nginx
    sudo certbot --nginx -d yourdomain.in -d www.yourdomain.in
    ```
-   Update `backend/.env` (`COOKIE_SECURE=true`, `CORS_ALLOWED_ORIGINS=https://yourdomain.in,https://www.yourdomain.in`, `PUBLIC_BASE_URL=https://yourdomain.in`) and restart `karnatik-api`.
+   Verify `deploy/nginx/karnatik-organics.conf` enforces HTTPS redirect (`308`/`301`), upstream load balancing (`karnatik_api_pool`), and `Permissions-Policy: geolocation=(self)` for checkout GPS verification. Update `backend/.env` (`COOKIE_SECURE=true`, `CORS_ALLOWED_ORIGINS=https://yourdomain.in,https://www.yourdomain.in`, `PUBLIC_BASE_URL=https://yourdomain.in`) and restart `karnatik-api`.
 5. **Secure Remote Access:**
    - Keep SSH restricted to LAN or a local WireGuard VPN running on your router/server rather than leaving port `22` open to the entire internet.

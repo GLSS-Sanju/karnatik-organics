@@ -12,10 +12,10 @@ Karnatik Organics uses a **3-tier modular monolith** architecture hosted entirel
 1. **Presentation & Edge Tier (Nginx + React Static Bundle):**
    - Nginx binds to TCP `80` (HTTP redirect or LAN HTTP) and `443` (HTTPS TLS), with gzip compression enabled.
    - Serves the compiled React TypeScript bundle (`/opt/karnatik-organics/frontend/dist`), cached `.webp`/`.jpg`/`.png` public assets (`/images/`), and safe uploaded product images (`/opt/karnatik-organics/storage/products`) with strict security headers.
-   - Proxies `/api/*`, `/sitemap.xml`, and `/robots.txt` to FastAPI bound strictly to `127.0.0.1:8000` (forwarding `X-Real-IP` and `X-Forwarded-Proto`).
+   - Proxies `/api/*`, `/sitemap.xml`, and `/robots.txt` via the `karnatik_api_pool` (`least_conn` + `keepalive`) upstream pool to FastAPI bound strictly to `127.0.0.1:8000` (forwarding `X-Real-IP`, `X-Forwarded-For`, and `X-Forwarded-Proto`), with `Permissions-Policy: geolocation=(self)` for checkout GPS verification.
 2. **Application Tier (FastAPI + Uvicorn/Gunicorn):**
-   - Stateless HTTP request workers backed by persistent MySQL/MariaDB or PostgreSQL state (sessions, carts, inventory, orders, audit logs).
-   - Enforces authentication via HMAC-SHA256 `email_hash` + Argon2id `password_hash`, Fernet PII encryption at rest (`ProtectedText`/`ProtectedJSON`), RBAC, CSRF checks, anti-spoofed rate limiting (`X-Real-IP` / rightmost `X-Forwarded-For`), input validation, Pillow upload sanitization, and atomic database transactions.
+   - Stateless HTTP request workers backed by persistent MySQL/MariaDB or PostgreSQL state (sessions, carts, inventory, 10–15 min reservation holds, coupons, CRM follow-ups, notifications, orders, audit logs).
+   - Enforces authentication via HMAC-SHA512 `email_hash`/`username_hash` + HMAC-SHA512+Argon2id `password_hash`, Fernet PII encryption at rest (`ProtectedText`/`ProtectedJSON`), RBAC, CSRF checks, anti-spoofed rate limiting (`X-Real-IP` / rightmost `X-Forwarded-For`), input validation, Pillow upload sanitization, and atomic database transactions.
 3. **Data & Storage Tier (Local MySQL/PostgreSQL + Local Filesystem):**
    - Database listens **only on `127.0.0.1`** (`3306` or `5432` — never `0.0.0.0`, never exposed through router or firewall).
    - Local storage directory sits **outside** web/code execution paths.
@@ -75,19 +75,19 @@ sequenceDiagram
 
     C->>N: POST /api/v1/auth/register (Name, Email, Mobile, Password, T&C)
     N->>API: Forward over localhost + Origin check
-    API->>API: Validate strength + Argon2id hash password + HMAC email_hash + Fernet PII encrypt
+    API->>API: Validate strength + HMAC-SHA512+Argon2id password + HMAC-SHA512 email_hash + Fernet PII encrypt
     API->>DB: INSERT users + customer_profiles (UNIQUE email_hash)
     DB-->>API: User created (role=customer)
     API-->>C: 201 Created (Safe user summary, no password hash)
 
     C->>N: POST /api/v1/auth/login (Email, Password, RememberMe)
-    API->>DB: Lookup email_hash (HMAC-SHA256) & verify Argon2id hash
-    API->>DB: INSERT user_sessions (SHA-256 token hash, scope=customer, expiry)
+    API->>DB: Lookup email_hash (HMAC-SHA512) & verify HMAC-SHA512+Argon2id hash
+    API->>DB: INSERT user_sessions (SHA-512 token hash, scope=customer, expiry)
     API-->>C: 200 OK + Set-Cookie ko_customer_session (HttpOnly, SameSite=Lax) + ko_csrf_token
 
     Note over C,Mail: Forgot Password Flow (Non-Enumerating)
     C->>API: POST /api/v1/auth/forgot-password (Email)
-    API->>DB: If active customer exists, store SHA-256(token) with 15m expiry
+    API->>DB: If active customer exists, store SHA-512(token) with 15m expiry
     API->>Mail: Send reset link (if SMTP configured)
     API-->>C: 200 OK ("If account exists, instructions have been processed")
 ```

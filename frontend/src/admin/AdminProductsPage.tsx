@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ImagePlus, Pencil, Plus, Star, Trash2 } from 'lucide-react';
+import { ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { apiFetch, formatInr } from '../api/client';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { SEOHead } from '../components/SEOHead';
@@ -7,6 +7,7 @@ import { useAdminAuth } from '../context/AdminAuthContext';
 import { useToast } from '../context/ToastContext';
 import type { AdminReviewItem, Category, ProductDetail, ProductSummary } from '../types';
 import { AdminLayout } from './AdminLayout';
+import { ProductMediaManager } from './ProductMediaManager';
 
 interface ProductFormState {
   id?: string;
@@ -17,6 +18,8 @@ interface ProductFormState {
   short_description: string;
   description: string;
   price_inr: string;
+  discount_percent: string;
+  cost_price_inr: string;
   weight_grams: string;
   ingredients: string;
   benefits: string;
@@ -33,14 +36,18 @@ interface ProductFormState {
 export function AdminProductsPage() {
   const { hasPermission } = useAdminAuth();
   const { showToast } = useToast();
+  const canManageInvestments = hasPermission('investments.manage');
 
   const [products, setProducts] = useState<ProductSummary[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [reviews, setReviews] = useState<AdminReviewItem[]>([]);
   const [editing, setEditing] = useState<ProductFormState | null>(null);
   const [editingImages, setEditingImages] = useState<ProductDetail['images']>([]);
+  const [draftPhotos, setDraftPhotos] = useState<Array<{ file: File; previewUrl: string }>>([]);
   const [deleteTarget, setDeleteTarget] = useState<ProductSummary | null>(null);
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [inlineCategoryName, setInlineCategoryName] = useState('');
+  const [addingCategory, setAddingCategory] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const loadData = async () => {
@@ -74,8 +81,42 @@ export function AdminProductsPage() {
     void loadData();
   }, []);
 
+  const clearDraftPhotos = () => {
+    setDraftPhotos((prev) => {
+      for (const item of prev) URL.revokeObjectURL(item.previewUrl);
+      return [];
+    });
+  };
+
+  const handleSelectDraftPhotos = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!picked.length) return;
+    setDraftPhotos((prev) => {
+      const remaining = Math.max(0, 20 - prev.length);
+      if (picked.length > remaining) {
+        showToast('Maximum of 20 photos allowed per product.', 'error');
+      }
+      const nextItems = picked.slice(0, remaining).map((file) => ({
+        file,
+        previewUrl: URL.createObjectURL(file),
+      }));
+      return [...prev, ...nextItems];
+    });
+  };
+
+  const handleRemoveDraftPhoto = (idx: number) => {
+    setDraftPhotos((prev) => {
+      const target = prev[idx];
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((_, i) => i !== idx);
+    });
+  };
+
   const startCreate = () => {
+    clearDraftPhotos();
     setEditingImages([]);
+    setInlineCategoryName('');
     setEditing({
       category_id: categories[0]?.id || '',
       sku: '',
@@ -84,11 +125,13 @@ export function AdminProductsPage() {
       short_description: '',
       description: '',
       price_inr: '199.00',
+      discount_percent: '0.00',
+      cost_price_inr: '0.00',
       weight_grams: '100',
       ingredients: '',
       benefits: '',
-      usage_instructions: 'Lather gently with water and rinse.',
-      storage_instructions: 'Keep on a dry, well-drained soap dish.',
+      usage_instructions: 'Use as directed on the product label.',
+      storage_instructions: 'Store in a cool, dry place away from direct heat and moisture.',
       initial_stock: '10',
       low_stock_threshold: '5',
       is_featured: false,
@@ -99,6 +142,8 @@ export function AdminProductsPage() {
   };
 
   const startEdit = async (prod: ProductSummary) => {
+    clearDraftPhotos();
+    setInlineCategoryName('');
     const detail = await apiFetch<ProductDetail>(`/api/v1/admin/products/${prod.id}`);
     setEditingImages(detail.images);
     setEditing({
@@ -110,6 +155,8 @@ export function AdminProductsPage() {
       short_description: detail.short_description,
       description: detail.description,
       price_inr: String(detail.price_inr),
+      discount_percent: String(detail.discount_percent ?? '0.00'),
+      cost_price_inr: String(detail.cost_price_inr ?? '0.00'),
       weight_grams: String(detail.weight_grams),
       ingredients: detail.ingredients,
       benefits: detail.benefits,
@@ -140,6 +187,10 @@ export function AdminProductsPage() {
             short_description: editing.short_description.trim(),
             description: editing.description.trim(),
             price_inr: Number(editing.price_inr),
+            discount_percent: Number(editing.discount_percent || 0),
+            ...(canManageInvestments
+              ? { cost_price_inr: Number(editing.cost_price_inr || 0) }
+              : {}),
             weight_grams: Number(editing.weight_grams),
             ingredients: editing.ingredients.trim(),
             benefits: editing.benefits.trim(),
@@ -153,7 +204,12 @@ export function AdminProductsPage() {
         });
         showToast('Product updated.', 'success');
       } else {
-        await apiFetch('/api/v1/admin/products', {
+        if (!editing.category_id) {
+          showToast('Please select or create a category first.', 'error');
+          setBusy(false);
+          return;
+        }
+        const created = await apiFetch<ProductDetail>('/api/v1/admin/products', {
           method: 'POST',
           body: JSON.stringify({
             category_id: editing.category_id,
@@ -163,6 +219,10 @@ export function AdminProductsPage() {
             short_description: editing.short_description.trim(),
             description: editing.description.trim(),
             price_inr: Number(editing.price_inr),
+            discount_percent: Number(editing.discount_percent || 0),
+            ...(canManageInvestments
+              ? { cost_price_inr: Number(editing.cost_price_inr || 0) }
+              : {}),
             weight_grams: Number(editing.weight_grams),
             ingredients: editing.ingredients.trim(),
             benefits: editing.benefits.trim(),
@@ -176,7 +236,43 @@ export function AdminProductsPage() {
             is_placeholder_data: editing.is_placeholder_data,
           }),
         });
-        showToast('Product created.', 'success');
+
+        const uploadedImages: ProductDetail['images'] = [];
+        let uploadFailures = 0;
+        for (let i = 0; i < draftPhotos.length; i++) {
+          const fd = new FormData();
+          fd.append('file', draftPhotos[i].file);
+          if (i === 0) fd.append('is_primary', 'true');
+          try {
+            const imgRes = await apiFetch<ProductDetail['images'][number]>(
+              `/api/v1/admin/products/${created.id}/images`,
+              { method: 'POST', body: fd },
+            );
+            uploadedImages.push(imgRes);
+          } catch {
+            uploadFailures += 1;
+          }
+        }
+        clearDraftPhotos();
+        await loadData();
+        if (uploadFailures > 0) {
+          showToast(
+            `Product created, but ${uploadFailures} photo(s) failed to upload. Retry below.`,
+            'error',
+          );
+          setEditing({ ...editing, id: created.id });
+          setEditingImages(uploadedImages);
+          return;
+        }
+        showToast(
+          uploadedImages.length > 0
+            ? `Product created with ${uploadedImages.length} photo(s)!`
+            : 'Product created! You can now add photos and videos.',
+          'success',
+        );
+        setEditing({ ...editing, id: created.id });
+        setEditingImages(uploadedImages);
+        return;
       }
       setEditing(null);
       await loadData();
@@ -185,55 +281,6 @@ export function AdminProductsPage() {
     } finally {
       setBusy(false);
     }
-  };
-
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !editing?.id) return;
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('alt_text', `${editing.name} product photograph`);
-    formData.append('is_primary', String(editingImages.length === 0));
-    try {
-      await apiFetch(`/api/v1/admin/products/${editing.id}/images`, {
-        method: 'POST',
-        body: formData,
-      });
-      const detail = await apiFetch<ProductDetail>(`/api/v1/admin/products/${editing.id}`);
-      setEditingImages(detail.images);
-      await loadData();
-      showToast('Image uploaded and verified.', 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Image upload rejected.', 'error');
-    } finally {
-      e.target.value = '';
-    }
-  };
-
-  const handleDeleteImage = async (imgId: string) => {
-    if (!editing?.id) return;
-    await apiFetch(`/api/v1/admin/products/${editing.id}/images/${imgId}`, {
-      method: 'DELETE',
-    });
-    const detail = await apiFetch<ProductDetail>(`/api/v1/admin/products/${editing.id}`);
-    setEditingImages(detail.images);
-    await loadData();
-  };
-
-  const handleSetPrimaryImage = async (imgId: string) => {
-    if (!editing?.id) return;
-    const imgs = await apiFetch<ProductDetail['images']>(
-      `/api/v1/admin/products/${editing.id}/images/reorder`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify({
-          image_ids: editingImages.map((i) => i.id),
-          primary_image_id: imgId,
-        }),
-      }
-    );
-    setEditingImages(imgs);
-    await loadData();
   };
 
   const handleDeleteProduct = async () => {
@@ -251,20 +298,39 @@ export function AdminProductsPage() {
     }
   };
 
-  const handleAddCategory = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCategoryName.trim()) return;
+  const createCategoryByName = async (rawName: string): Promise<Category | null> => {
+    const trimmed = rawName.trim();
+    if (trimmed.length < 2) {
+      showToast('Enter a category name (at least 2 characters), e.g. Lip Balm or Herbal Oil.', 'error');
+      return null;
+    }
+    setAddingCategory(true);
     try {
-      await apiFetch('/api/v1/admin/categories', {
+      const created = await apiFetch<Category>('/api/v1/admin/categories', {
         method: 'POST',
-        body: JSON.stringify({ name: newCategoryName.trim() }),
+        body: JSON.stringify({ name: trimmed }),
       });
-      setNewCategoryName('');
       await loadData();
-      showToast('Category added.', 'success');
+      setEditing((prev) => (prev ? { ...prev, category_id: created.id } : prev));
+      showToast(`Category "${created.name}" added.`, 'success');
+      return created;
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not add category.', 'error');
+      return null;
+    } finally {
+      setAddingCategory(false);
     }
+  };
+
+  const handleAddCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const created = await createCategoryByName(newCategoryName);
+    if (created) setNewCategoryName('');
+  };
+
+  const handleQuickAddInlineCategory = async () => {
+    const created = await createCategoryByName(inlineCategoryName);
+    if (created) setInlineCategoryName('');
   };
 
   const canWrite = hasPermission('products.write');
@@ -282,7 +348,7 @@ export function AdminProductsPage() {
         <div>
           <h1 className="text-3xl font-bold">Product Management</h1>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Enter verified prices, weights, ingredients, benefits, and upload genuine soap photos.
+            Manage soaps, lip balms, oils, scrubs, gift boxes, and future items with verified prices, weights, ingredients, and media.
           </p>
         </div>
 
@@ -292,13 +358,17 @@ export function AdminProductsPage() {
               <form onSubmit={handleAddCategory} className="flex gap-1.5">
                 <input
                   type="text"
-                  placeholder="New category..."
+                  placeholder="New category (e.g. Lip Balm)"
                   value={newCategoryName}
                   onChange={(e) => setNewCategoryName(e.target.value)}
-                  className="input-field w-40 py-1.5 text-xs"
+                  className="input-field w-48 py-1.5 text-xs"
                 />
-                <button type="submit" className="btn-secondary px-3 py-1.5 text-xs">
-                  Add Category
+                <button
+                  type="submit"
+                  disabled={addingCategory}
+                  className="btn-secondary px-3 py-1.5 text-xs"
+                >
+                  {addingCategory ? 'Adding...' : 'Add Category'}
                 </button>
               </form>
               <button type="button" onClick={startCreate} className="btn-primary text-xs">
@@ -442,57 +512,67 @@ export function AdminProductsPage() {
               </button>
             </div>
 
-            {editing.id && (
-              <div className="mt-4 rounded-xl border border-[var(--border-subtle)] p-4">
+            {editing.id ? (
+              <ProductMediaManager
+                productId={editing.id}
+                images={editingImages}
+                onImagesChange={async (next) => {
+                  setEditingImages(next);
+                  await loadData();
+                }}
+              />
+            ) : (
+              <div className="mt-4 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-subtle)]/30 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold uppercase text-[var(--text-muted)]">
-                    Product Photographs (JPG, PNG, WEBP up to 5 MB)
-                  </span>
+                  <div>
+                    <p className="text-xs font-bold uppercase text-[var(--text-muted)]">
+                      Product Photos ({draftPhotos.length}/20 — optional now, auto-converted to WebP)
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      First photo becomes the main image. You can add videos right after creating the product.
+                    </p>
+                  </div>
                   <label className="btn-secondary cursor-pointer px-3 py-1.5 text-xs">
-                    <ImagePlus className="h-4 w-4" />
-                    Upload Photo
+                    <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                    Choose Photos
                     <input
                       type="file"
-                      accept=".jpg,.jpeg,.png,.webp"
-                      onChange={(e) => void handleImageUpload(e)}
+                      multiple
+                      accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/jpeg,image/png,image/webp,image/heic,image/heif"
+                      onChange={handleSelectDraftPhotos}
                       className="hidden"
                     />
                   </label>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-3">
-                  {editingImages.map((img) => (
-                    <div
-                      key={img.id}
-                      className="relative w-28 overflow-hidden rounded-xl border border-[var(--border-subtle)] p-1.5"
-                    >
-                      <img
-                        src={img.file_path}
-                        alt={img.alt_text}
-                        className="h-20 w-full rounded object-cover"
-                      />
-                      <div className="mt-1 flex items-center justify-between">
+                {draftPhotos.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-2.5">
+                    {draftPhotos.map((item, idx) => (
+                      <div
+                        key={`${item.file.name}-${idx}`}
+                        className="relative h-20 w-20 overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                      >
+                        <img
+                          src={item.previewUrl}
+                          alt={item.file.name}
+                          className="h-full w-full object-contain"
+                        />
+                        {idx === 0 && (
+                          <span className="absolute bottom-0 left-0 right-0 bg-black/70 text-center text-[9px] font-bold text-white">
+                            MAIN
+                          </span>
+                        )}
                         <button
                           type="button"
-                          title="Set as primary image"
-                          onClick={() => void handleSetPrimaryImage(img.id)}
-                          className={`text-xs ${
-                            img.is_primary ? 'font-bold text-amber-600' : 'text-[var(--text-muted)]'
-                          }`}
+                          onClick={() => handleRemoveDraftPhoto(idx)}
+                          aria-label={`Remove ${item.file.name}`}
+                          className="absolute right-0.5 top-0.5 rounded-full bg-black/65 p-0.5 text-white hover:bg-black"
                         >
-                          <Star className="h-3.5 w-3.5 inline" />
-                        </button>
-                        <button
-                          type="button"
-                          title="Delete image"
-                          onClick={() => void handleDeleteImage(img.id)}
-                          className="text-xs text-[var(--status-danger)]"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <X className="h-3 w-3" />
                         </button>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -505,12 +585,32 @@ export function AdminProductsPage() {
                   onChange={(e) => setEditing({ ...editing, category_id: e.target.value })}
                   className="input-field mt-1"
                 >
+                  <option value="" disabled>
+                    Select category...
+                  </option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>
                   ))}
                 </select>
+                <div className="mt-1.5 flex gap-1.5">
+                  <input
+                    type="text"
+                    placeholder="Or create category (e.g. Lip Balm)"
+                    value={inlineCategoryName}
+                    onChange={(e) => setInlineCategoryName(e.target.value)}
+                    className="input-field py-1 text-[11px]"
+                  />
+                  <button
+                    type="button"
+                    disabled={addingCategory}
+                    onClick={() => void handleQuickAddInlineCategory()}
+                    className="btn-secondary shrink-0 px-2.5 py-1 text-[11px]"
+                  >
+                    + Add
+                  </button>
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-semibold">SKU</label>
@@ -554,7 +654,7 @@ export function AdminProductsPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold">Weight (Grams)</label>
+                <label className="block text-xs font-semibold">Net Weight / Size (g or ml)</label>
                 <input
                   type="number"
                   min="1"
@@ -564,6 +664,33 @@ export function AdminProductsPage() {
                   className="input-field mt-1"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-semibold">Product Discount (%)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="90"
+                  value={editing.discount_percent}
+                  onChange={(e) => setEditing({ ...editing, discount_percent: e.target.value })}
+                  className="input-field mt-1"
+                />
+              </div>
+              {canManageInvestments && (
+                <div>
+                  <label className="block text-xs font-semibold">
+                    Production Cost Price (INR, Super Admin Only)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={editing.cost_price_inr}
+                    onChange={(e) => setEditing({ ...editing, cost_price_inr: e.target.value })}
+                    className="input-field mt-1"
+                  />
+                </div>
+              )}
 
               {!editing.id && (
                 <>
@@ -693,11 +820,24 @@ export function AdminProductsPage() {
               </div>
 
               <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setEditing(null)} className="btn-secondary">
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearDraftPhotos();
+                    setEditing(null);
+                  }}
+                  className="btn-secondary"
+                >
                   Cancel
                 </button>
                 <button type="submit" disabled={busy} className="btn-primary">
-                  {busy ? 'Saving...' : 'Save Product'}
+                  {busy
+                    ? 'Saving...'
+                    : editing.id
+                      ? 'Save Changes'
+                      : draftPhotos.length > 0
+                        ? `Create Product & Upload ${draftPhotos.length} Photo(s)`
+                        : 'Create Product'}
                 </button>
               </div>
             </form>

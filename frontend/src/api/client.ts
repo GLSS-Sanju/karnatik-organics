@@ -1,3 +1,5 @@
+import { formatHttpErrorMessage } from '../utils/httpStatus';
+
 export class ApiError extends Error {
   status: number;
   details?: Array<{ field: string; message: string }>;
@@ -70,7 +72,10 @@ async function requestResponse(
       if (externalSignal.aborted) controller.abort();
       else externalSignal.addEventListener('abort', () => controller.abort(), { once: true });
     }
-    const timerId = globalThis.setTimeout(() => controller.abort(), 15000);
+    const isFormData = options.body instanceof FormData;
+    const isVideoPath = path.includes('/home-videos') || path.includes('/videos');
+    const timeoutMs = isFormData ? (isVideoPath ? 180000 : 60000) : 15000;
+    const timerId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
     try {
       return await fetch(path, {
         ...options,
@@ -100,7 +105,7 @@ async function requestResponse(
   }
 
   if (!resp.ok) {
-    let message = `Request failed (${resp.status})`;
+    let message = '';
     let details: Array<{ field: string; message: string }> | undefined;
     try {
       const payload = await resp.json();
@@ -127,12 +132,12 @@ async function requestResponse(
           }
         }
       } else if (payload?.detail) {
-        message = typeof payload.detail === 'string' ? payload.detail : message;
+        message = typeof payload.detail === 'string' ? payload.detail : '';
       }
     } catch {
       // ignore non-JSON error body
     }
-    throw new ApiError(message, resp.status, details);
+    throw new ApiError(message || formatHttpErrorMessage(resp.status), resp.status, details);
   }
 
   return resp;

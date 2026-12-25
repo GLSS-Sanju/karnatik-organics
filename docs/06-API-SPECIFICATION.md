@@ -28,10 +28,14 @@
 |---|---|---|---|
 | `GET` | `/api/v1/health` | Public | Returns service & DB liveness (`{"status": "ok"}`, no sensitive info) |
 | `GET` | `/api/v1/auth/csrf` | Public | Issues/refreshes `ko_csrf_token` cookie |
-| `GET` | `/api/v1/public/store-info` | Public | Safe public store settings (contact info, shipping rules, feature toggles—excludes secrets) |
+| `GET` | `/api/v1/public/store-info` | Public | Safe public store settings (contact info, shipping rules, support hours, hold minutes, feature toggles—excludes admin `ntfy_topic_url` & secrets) |
+| `GET` | `/api/v1/public/offers` | Public | Active promoted festival/lucky 10–15% coupons with remaining member slots |
+| `GET` | `/api/v1/public/home-banners` | Public | Active, in-schedule homepage banner slides & slider settings (`Cache-Control: public, max-age=60`) |
+| `GET` | `/api/v1/public/ticker` | Public | Active, in-schedule scrolling ticker items; auto-hides inactive, expired, or exhausted coupons (`Cache-Control: public, max-age=60`) |
+| `GET` | `/api/v1/public/home-videos` | Public | Active, fully converted (`ready`) homepage video row items & settings (`Cache-Control: public, max-age=60`) |
 | `POST` | `/api/v1/public/contact` | Public (Rate-limited) | Validates & stores contact inquiry |
 | `POST` | `/api/v1/public/newsletter` | Public (Rate-limited) | Subscribes email ONLY if `newsletter_enabled=true` |
-| `GET` | `/api/v1/seo/sitemap.xml` | Public | Dynamic XML sitemap (proxied at `/sitemap.xml`) listing public routes, active categories, active products, and `<image:image>` tags |
+| `GET` | `/api/v1/seo/sitemap.xml` | Public | Dynamic XML sitemap (proxied at `/sitemap.xml`) listing public routes (`/refund-policy` included), active categories, active products, and `<image:image>` tags |
 | `GET` | `/api/v1/seo/robots.txt` | Public | Crawler directives disallowing `/admin/`, `/api/`, account/cart/checkout routes, and pointing to `/sitemap.xml` |
 
 ---
@@ -41,7 +45,7 @@
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | `GET` | `/api/v1/categories` | Public | List active categories |
-| `GET` | `/api/v1/products` | Public | List active products with `search`, `category`, `min_price`, `max_price`, `in_stock`, `sort` (`price_asc`, `price_desc`, `newest`, `featured`), `featured`, `bestseller`, `page`, `page_size` (sets `X-Total-Count` / `X-Total-Pages` headers) |
+| `GET` | `/api/v1/products` | Public | List active products with `search`, `category`, `discounted`, `min_price`, `max_price`, `in_stock`, `sort` (`price_asc`, `price_desc`, `newest`, `featured`), `featured`, `bestseller`, `page`, `page_size` (sets `X-Total-Count` / `X-Total-Pages` headers) |
 | `GET` | `/api/v1/products/{slug}` | Public | Full product details, image gallery, stock status, verified ingredients/benefits, average rating & approved reviews |
 | `POST` | `/api/v1/products/{slug}/reviews` | Customer | Create/update review for product (validated 1–5 rating + text) |
 
@@ -77,10 +81,17 @@
 | `PATCH` | `/api/v1/cart/items/{product_id}` | Customer | Update exact quantity (0 removes item) |
 | `DELETE` | `/api/v1/cart/items/{product_id}` | Customer | Remove line item |
 | `POST` | `/api/v1/cart/sync` | Customer | Merge guest cart items safely on login, clamping to available stock |
-| `POST` | `/api/v1/checkout` | Customer | Atomic DB-transaction checkout: validates stock (`FOR UPDATE`), computes totals, creates order/payment/history, clears cart |
-| `GET` | `/api/v1/orders` | Customer | Paginated list of customer's own orders |
-| `GET` | `/api/v1/orders/{order_number}` | Customer (Owner) | Detailed order confirmation & tracking history (404/403 if not owned by caller) |
-| `POST` | `/api/v1/orders/{order_number}/cancel` | Customer (Owner) | Cancel order if status is `order_placed` or `order_confirmed`; restores stock atomically |
+| `GET` / `POST` / `DELETE` | `/api/v1/account/wishlist` (`/wishlist/{product_id}`) | Customer | Save, list, or remove favorite products in personal wishlist |
+| `GET` / `PUT` | `/api/v1/account/payment-preference` | Customer | Manage saved non-sensitive preferred payment mode & UPI VPA |
+| `GET` / `POST` | `/api/v1/account/notifications` (`/read-all`) | Customer | Read order confirmation, delivery date, & tracking alerts |
+| `GET` | `/api/v1/account/buy-again` | Customer | Active soaps previously ordered by the authenticated customer |
+| `POST` / `DELETE` | `/api/v1/checkout/reserve` | Customer | Acquire or release a 10–15 minute exclusive low-stock checkout lock (`409` countdown if held by another shopper) |
+| `POST` | `/api/v1/checkout/apply-coupon` | Customer | Validate & preview single-use / member-limited / lucky 10–15% discount coupon |
+| `POST` | `/api/v1/checkout/verify-location` | Customer | Validate 6-digit Indian PIN code and Karnataka/India GPS coordinates |
+| `POST` | `/api/v1/checkout` | Customer | Atomic DB-transaction checkout: checks stock + holds (`FOR UPDATE`), applies discounts/coupons, stores GPS snapshot, creates order/notifications/CRM schedule, clears cart |
+| `GET` | `/api/v1/orders` | Customer | List of customer's own orders with 24h `can_cancel` & lock reasons |
+| `GET` | `/api/v1/orders/{order_number}` | Customer (Owner) | Detailed order confirmation & tracking timeline (`Confirmed`, `Packing`, `Near Location`, `Delivered`, `expected_delivery_date`) |
+| `POST` | `/api/v1/orders/{order_number}/cancel` | Customer (Owner) | Cancel order within **24 hours** when status is `order_placed` or `order_confirmed`; returns `409` locked error after 24 hours |
 
 ---
 
@@ -90,11 +101,16 @@ All routes below enforce `ko_admin_session` (`session_scope = 'admin'`) AND spec
 
 | Method | Path | Permission | Purpose |
 |---|---|---|---|
-| `POST` | `/api/v1/admin/auth/login` | Public (Rate-limited) | Admin email + password + optional TOTP login; writes `audit_logs` |
+| `POST` | `/api/v1/admin/auth/login` | Public (Rate-limited) | Admin email **or username** + password + optional TOTP login; writes `audit_logs` |
+| `PATCH` | `/api/v1/admin/auth/credentials` | Admin | Update own admin `username`, `email`, `display_name`, and/or password (requires current password + TOTP if active) |
+| `GET` / `POST` / `PATCH` | `/api/v1/admin/users` (`/{id}`) | `admins.manage` | List, create additional admin/staff accounts (`5–6+` team logins), update usernames/display names/roles/active state, or reset passwords (prevents self-lockout) |
+| `GET` / `POST` | `/api/v1/admin/notifications` (`/{id}/read`, `/read-all`) | `notifications.read` | Live order alerts & auto-evaluated 10–25 day CRM reminders |
+| `GET` / `PATCH` | `/api/v1/admin/crm/followups` (`/{id}`) | `crm.manage` | List & update 10–25 day two-stage customer reorder follow-ups |
+| `GET` / `POST` / `PATCH` / `DELETE` | `/api/v1/admin/coupons` (`/{id}`) | `coupons.manage` | Manage festival coupons (single-use, member limits, lucky 10–15% mode) |
 | `POST` | `/api/v1/admin/auth/logout` | Admin | Revoke admin session |
 | `GET` | `/api/v1/admin/auth/session` | Public | Non-401 SPA admin session check returning `authenticated` + safe admin identity |
-| `GET` | `/api/v1/admin/auth/me` | Admin | Admin identity, role, permission list |
-| `GET` | `/api/v1/admin/dashboard` | `reports.read` | KPI counts, revenue totals, order breakdown, low-stock items, sales timeseries |
+| `GET` | `/api/v1/admin/auth/me` | Admin | Admin identity, username, role, permission list |
+| `GET` | `/api/v1/admin/dashboard` | `reports.read` | KPI counts, confirmed orders, gross sales, discounts, costs, net **Profit/Loss**, unread notification & CRM counts, low-stock items, sales timeseries |
 | `GET` | `/api/v1/admin/customers` | `customers.read` | List/search customers (ID, name, email, mobile, status, reg date, order count—**never passwords/hashes/tokens**) |
 | `GET` | `/api/v1/admin/customers/{id}` | `customers.read` | Customer profile + order history (strictly sanitized) |
 | `PATCH` | `/api/v1/admin/customers/{id}/status` | `customers.manage` | Activate/suspend customer account + revoke sessions on suspend + audit log |
@@ -113,11 +129,25 @@ All routes below enforce `ko_admin_session` (`session_scope = 'admin'`) AND spec
 | `POST` | `/api/v1/admin/inventory/{product_id}/adjust` | `inventory.adjust` | Atomic stock adjustment with reason + transaction log + audit log |
 | `GET` | `/api/v1/admin/orders` | `orders.read` | Filterable list of all customer orders |
 | `GET` | `/api/v1/admin/orders/{id}` | `orders.read` | Full order details, payment record, status history |
-| `PATCH` | `/api/v1/admin/orders/{id}/status` | `orders.update` | Transition delivery status (`order_confirmed`..`delivered` / `cancelled`, restoring stock on cancel) |
+| `PATCH` | `/api/v1/admin/orders/{id}/status` | `orders.update` | Transition delivery status with `expected_delivery_date`, `tracking_stage` (`Packing`, `Near Location`, etc.), `tracking_location`, and customer notification |
 | `PATCH` | `/api/v1/admin/orders/{id}/payment` | `orders.update` | Server-side verification of UPI/COD payment status (`paid`, `failed`, `refunded`) |
 | `GET` | `/api/v1/admin/reports/sales` | `reports.read` | Daily/weekly/monthly sales, product-wise breakdown, best-sellers |
 | `GET` | `/api/v1/admin/reports/export` | `reports.read` (+ `orders.read` / `customers.read` per report) | Stream CSV (`format=csv`) or Excel (`format=xlsx`) report for `report_type=sales\|orders\|customers` |
-| `GET` / `PATCH` | `/api/v1/admin/settings` | `settings.manage` | Read/update store settings (address, shipping, COD/UPI toggles, newsletter, maps) |
+| `GET` / `PATCH` | `/api/v1/admin/settings` | `settings.manage` | Read/update store settings (address, shipping, COD/UPI toggles, promo strip, newsletter, maps) |
+| `PATCH` | `/api/v1/admin/promo-banner` | `coupons.manage` | Quick-publish timed top storefront offer bar (`promo_offer_percent`, `promo_offer_code`, `promo_starts_at`, `promo_ends_at`, text) |
+| `GET` / `POST` / `DELETE` | `/api/v1/admin/investments` (`/{id}`) | `investments.manage` | Super-Admin only soap/batch investment ledger & ROI comparison against net sales & stock cost value |
+| `POST` | `/api/v1/admin/data-reset` | `data.reset` | Super-Admin guarded `orders_and_logs`, `customers_and_orders`, or `full_factory_wipe` (password + TOTP + typed phrase) |
+| `GET` | `/api/v1/admin/orders/delivery-agents` | `orders.update` | List active delivery staff / admin accounts assignable to orders |
+| `PATCH` | `/api/v1/admin/orders/{id}/assign-delivery` | `orders.update` | Assign delivery person and optionally auto-issue Customer 6-digit Delivery OTP |
+| `POST` | `/api/v1/admin/orders/{id}/generate-delivery-otp` | `delivery.otp_override` | Super-Admin generation/regeneration of Customer 6-digit Delivery OTP |
+| `POST` | `/api/v1/admin/orders/{id}/verify-delivery-otp` | `orders.update` | Verify Customer 6-digit Delivery OTP at doorstep (constant-time HMAC-SHA512 check) and mark order `delivered` |
 | `GET` | `/api/v1/admin/contact-messages` | `settings.manage` | View customer inquiries submitted via `/contact` |
 | `POST` | `/api/v1/admin/auth/totp/setup`, `verify`, `disable` | Admin | Enable, verify, or disable TOTP 2FA for own admin account |
 | `GET` | `/api/v1/admin/audit-logs` | `audit.read` | View paginated security & admin audit trail |
+| `GET` / `PATCH` | `/api/v1/admin/homepage-settings` | `homepage.manage` | Read/update Homepage Sections visibility switches & slider/ticker/video settings |
+| `GET` | `/api/v1/admin/homepage-options` | `homepage.manage` | Live product & coupon dropdown options for ticker and video linking |
+| `GET` / `POST` / `PATCH` / `DELETE` | `/api/v1/admin/home-banners` (`/{id}`, `/reorder`, `/{id}/toggle`) | `homepage.manage` | Manage homepage banner slides (multipart upload auto-converted to desktop/mobile WebP) |
+| `GET` / `POST` / `PATCH` / `DELETE` | `/api/v1/admin/ticker` (`/{id}`, `/reorder`, `/{id}/toggle`) | `homepage.manage` | Manage scrolling strip items (`text`, `product`, `offer`, `coupon`) |
+| `GET` / `POST` / `PATCH` / `DELETE` | `/api/v1/admin/home-videos` (`/{id}`, `/reorder`, `/{id}/toggle`, `/{id}/retry`) | `homepage.manage` | Upload (up to 200 MB) & manage videos with sequential FFmpeg background conversion to WebM/MP4/WebP poster |
+| `GET` | `/api/v1/public/active-festival` | Public | Return highest-priority active & in-schedule festival theme (colours, greeting, effect, corner art, banner, offer link) or `null` (cached 60s) |
+| `GET` / `POST` / `PATCH` / `DELETE` | `/api/v1/admin/festivals` (`/{id}`, `/{id}/toggle`) | `homepage.manage` | Manage 24 seeded + custom festival themes with scheduling, hex colours, effect & corner art presets, and optional WebP banner upload |

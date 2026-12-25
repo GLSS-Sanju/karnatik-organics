@@ -22,11 +22,14 @@ PGPASSWORD="${PGPASSWORD:-}" pg_dump \
   -f "${TARGET_DIR}/db_${DB_NAME}.dump" \
   "${DB_NAME}"
 
-echo "[2/3] Archiving local product storage..."
-tar -czf "${TARGET_DIR}/media_products.tar.gz" -C "${APP_ROOT}/storage" products
+echo "[2/3] Archiving local product & homepage media storage..."
+MEDIA_DIRS=()
+[ -d "${APP_ROOT}/storage/products" ] && MEDIA_DIRS+=("products")
+[ -d "${APP_ROOT}/storage/home" ] && MEDIA_DIRS+=("home")
+tar -czf "${TARGET_DIR}/media_storage.tar.gz" -C "${APP_ROOT}/storage" "${MEDIA_DIRS[@]}"
 
 echo "[3/3] Generating SHA-256 verification checksums..."
-(cd "${TARGET_DIR}" && sha256sum "db_${DB_NAME}.dump" "media_products.tar.gz" > SHA256SUMS)
+(cd "${TARGET_DIR}" && sha256sum "db_${DB_NAME}.dump" "media_storage.tar.gz" > SHA256SUMS)
 
 # Prune backups older than RETENTION_DAYS
 find "${BACKUP_ROOT}" -mindepth 1 -maxdepth 1 -type d -mtime +"${RETENTION_DAYS}" -exec rm -rf {} +

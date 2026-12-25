@@ -12,6 +12,7 @@ BACKEND_DIR = PROJECT_ROOT / "backend"
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+from app.core.cache import public_cache  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.database import Base, get_engine, get_session_factory, reset_engine  # noqa: E402
 from app.core.rate_limit import rate_limiter  # noqa: E402
@@ -27,11 +28,14 @@ def test_env(tmp_path):
     """Configure isolated database and temporary upload directory per test."""
     db_url = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{tmp_path / 'test_karnatik.db'}"
     upload_dir = tmp_path / "uploads"
+    home_upload_dir = tmp_path / "home"
     upload_dir.mkdir(parents=True, exist_ok=True)
+    home_upload_dir.mkdir(parents=True, exist_ok=True)
 
     os.environ["APP_ENV"] = "testing"
     os.environ["DATABASE_URL"] = db_url
     os.environ["UPLOAD_DIR"] = str(upload_dir)
+    os.environ["HOME_UPLOAD_DIR"] = str(home_upload_dir)
     os.environ["COOKIE_SECURE"] = "false"
     os.environ["SECRET_KEY"] = "testing-secret-key-at-least-32-bytes-long-123456"
     os.environ["BOOTSTRAP_ADMIN_EMAIL"] = "owner@karnatik.test"
@@ -40,6 +44,7 @@ def test_env(tmp_path):
     get_settings.cache_clear()
     reset_engine()
     rate_limiter.reset()
+    public_cache.clear()
 
     engine = get_engine()
     Base.metadata.drop_all(bind=engine)
@@ -69,7 +74,7 @@ def test_env(tmp_path):
     finally:
         db.close()
 
-    yield {"db_url": db_url, "upload_dir": upload_dir}
+    yield {"db_url": db_url, "upload_dir": upload_dir, "home_upload_dir": home_upload_dir}
 
     reset_engine()
     get_settings.cache_clear()

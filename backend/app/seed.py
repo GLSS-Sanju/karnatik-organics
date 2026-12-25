@@ -9,7 +9,9 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import session_scope
 from app.core.security import hash_lookup_key, hash_password, validate_password_strength
+from app.models.festival import FestivalTheme
 from app.models.operations import StoreSettings
+from app.services.festival_defaults import BUILTIN_FESTIVALS
 from app.models.product import (
     Category,
     Inventory,
@@ -31,15 +33,23 @@ PERMISSIONS_CATALOG: List[Tuple[str, str]] = [
     ("reports.read", "View sales analytics and export CSV/Excel reports"),
     ("settings.manage", "Edit store configuration and payment/shipping settings"),
     ("audit.read", "Inspect administrative audit logs"),
+    ("admins.manage", "Create, manage, and update administrator accounts"),
+    ("coupons.manage", "Create and manage promotional coupons and discounts"),
+    ("crm.manage", "Manage CRM 10-25 day customer follow-up reminders"),
+    ("notifications.read", "View real-time order and CRM notifications"),
+    ("investments.manage", "Record and view soap capital investments and financial P&L"),
+    ("data.reset", "Reset or purge store operational or full catalog data"),
+    ("delivery.otp_override", "Generate delivery OTPs and override delivery confirmation"),
+    ("homepage.manage", "Manage homepage banner slider, scrolling ticker, video row, and section visibility"),
 ]
 
 ROLE_DEFINITIONS: Dict[str, Tuple[str, List[str]]] = {
     "super_admin": (
-        "Full system owner with access to all operations and settings",
+        "Full system owner with access to all operations, investments, reports, and data controls",
         [code for code, _ in PERMISSIONS_CATALOG],
     ),
     "store_manager": (
-        "Manages products, inventory, orders, customers, and reports",
+        "Admin manager for products, inventory, orders, customers, CRM, and coupons (no financial reports/investment/data wipe)",
         [
             "products.read",
             "products.write",
@@ -48,16 +58,20 @@ ROLE_DEFINITIONS: Dict[str, Tuple[str, List[str]]] = {
             "customers.read",
             "inventory.read",
             "inventory.adjust",
-            "reports.read",
+            "coupons.manage",
+            "crm.manage",
+            "notifications.read",
+            "homepage.manage",
         ],
     ),
     "order_staff": (
-        "Authorized staff for viewing inventory and fulfilling orders",
+        "Delivery person & fulfillment staff (order dispatch & customer OTP delivery confirmation)",
         [
             "products.read",
             "orders.read",
             "orders.update",
             "inventory.read",
+            "notifications.read",
         ],
     ),
 }
@@ -203,18 +217,20 @@ def seed_database(db: Session, *, create_bootstrap_admin: bool = True) -> None:
             role = Role(name=role_name, description=desc)
             db.add(role)
             db.flush()
+        role.description = desc
         role_map[role_name] = role
 
-        current_links = {
-            rp.permission_id
-            for rp in db.execute(
-                select(RolePermission).where(RolePermission.role_id == role.id)
-            ).scalars()
-        }
-        for code in perm_codes:
-            p = perm_map[code]
-            if p.id not in current_links:
-                db.add(RolePermission(role_id=role.id, permission_id=p.id))
+        expected_perm_ids = {perm_map[code].id for code in perm_codes}
+        current_links = db.execute(
+            select(RolePermission).where(RolePermission.role_id == role.id)
+        ).scalars().all()
+        current_perm_ids = {rp.permission_id for rp in current_links}
+        for rp in current_links:
+            if rp.permission_id not in expected_perm_ids:
+                db.delete(rp)
+        for pid in expected_perm_ids:
+            if pid not in current_perm_ids:
+                db.add(RolePermission(role_id=role.id, permission_id=pid))
 
     # 3. Singleton StoreSettings
     store_settings = db.execute(select(StoreSettings).where(StoreSettings.id == 1)).scalar_one_or_none()
@@ -325,10 +341,41 @@ def seed_database(db: Session, *, create_bootstrap_admin: bool = True) -> None:
             )
         )
 
+    # 5b. Built-in 24 festival themes (seeded inactive by default; idempotent)
+    existing_festivals = {
+        slug for slug in db.execute(select(FestivalTheme.slug)).scalars().all()
+    }
+    for fest in BUILTIN_FESTIVALS:
+        if fest["slug"] in existing_festivals:
+            continue
+        db.add(
+            FestivalTheme(
+                slug=fest["slug"],
+                name=fest["name"],
+                greeting_text=fest["greeting_text"],
+                primary_color=fest["primary_color"],
+                accent_color=fest["accent_color"],
+                surface_tint=fest["surface_tint"],
+                banner_bg_color=fest["banner_bg_color"],
+                banner_text_color=fest["banner_text_color"],
+                effect_type=fest["effect_type"],
+                effect_intensity=fest["effect_intensity"],
+                snow_pile_enabled=fest["snow_pile_enabled"],
+                corner_art=fest["corner_art"],
+                priority=fest["priority"],
+                is_active=False,
+                is_builtin=True,
+            )
+        )
+
     # 6. Optional initial super_admin bootstrap ONLY if no admin exists yet & password provided
     if create_bootstrap_admin:
         any_admin = db.execute(select(AdminUser.id)).first()
         app_settings = get_settings()
+        # Also backfill username_hash for any existing admin record missing its lookup digest
+        for existing_adm in db.execute(select(AdminUser)).scalars():
+            if existing_adm.username and not existing_adm.username_hash:
+                existing_adm.username_hash = hash_lookup_key(existing_adm.username, purpose="admin_username")
         if not any_admin and app_settings.bootstrap_admin_password:
             email = app_settings.bootstrap_admin_email.strip().lower()
             pwd = app_settings.bootstrap_admin_password
@@ -347,11 +394,14 @@ def seed_database(db: Session, *, create_bootstrap_admin: bool = True) -> None:
                 )
                 db.add(user)
                 db.flush()
+                default_username = email.split("@", 1)[0].strip().lower() or "admin"
                 db.add(
                     AdminUser(
                         user_id=user.id,
                         role_id=role_map["super_admin"].id,
                         display_name=app_settings.bootstrap_admin_name,
+                        username=default_username,
+                        username_hash=hash_lookup_key(default_username, purpose="admin_username"),
                     )
                 )
 

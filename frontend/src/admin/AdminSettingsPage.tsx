@@ -6,7 +6,9 @@ import { useAdminAuth } from '../context/AdminAuthContext';
 import { useStoreInfo } from '../context/StoreContext';
 import { useToast } from '../context/ToastContext';
 import type { AuditLogEntry, ContactMessageItem, PublicStoreInfo } from '../types';
+import { AdminAccessManager } from './AdminAccessManager';
 import { AdminLayout } from './AdminLayout';
+import { HomepageSectionsCard } from './HomepageSectionsCard';
 
 export function AdminSettingsPage() {
   const { admin, refreshAdmin, hasPermission } = useAdminAuth();
@@ -29,11 +31,11 @@ export function AdminSettingsPage() {
       .then(setForm)
       .catch(() => setForm(null));
     apiFetch<ContactMessageItem[]>('/api/v1/admin/contact-messages?limit=30')
-      .then(setMessages)
+      .then((res) => setMessages(Array.isArray(res) ? res : []))
       .catch(() => setMessages([]));
     if (hasPermission('audit.read')) {
       apiFetch<AuditLogEntry[]>('/api/v1/admin/audit-logs?limit=50')
-        .then(setAuditLogs)
+        .then((res) => setAuditLogs(Array.isArray(res) ? res : []))
         .catch(() => setAuditLogs([]));
     }
   }, [hasPermission]);
@@ -59,6 +61,14 @@ export function AdminSettingsPage() {
           upi_payee_name: form.upi_payee_name,
           newsletter_enabled: form.newsletter_enabled,
           google_maps_embed_url: form.google_maps_embed_url,
+          reservation_hold_minutes: Number(form.reservation_hold_minutes ?? 15),
+          crm_reminder_min_days: Number(form.crm_reminder_min_days ?? 10),
+          crm_reminder_max_days: Number(form.crm_reminder_max_days ?? 25),
+          ntfy_topic_url: form.ntfy_topic_url ?? '',
+          promo_banner_enabled: Boolean(form.promo_banner_enabled),
+          promo_banner_text: form.promo_banner_text ?? '',
+          support_hours: form.support_hours ?? '',
+          support_notes: form.support_notes ?? '',
         }),
       });
       setForm(updated);
@@ -230,6 +240,93 @@ export function AdminSettingsPage() {
                   className="input-field mt-1"
                 />
               </div>
+
+              <div>
+                <label className="block text-xs font-semibold">
+                  Checkout Stock Lock Window (10–15 Mins)
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  max={60}
+                  value={form.reservation_hold_minutes ?? 15}
+                  onChange={(e) =>
+                    setForm({ ...form, reservation_hold_minutes: Number(e.target.value) })
+                  }
+                  className="input-field mt-1"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold">CRM Min Days</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={24}
+                    value={form.crm_reminder_min_days ?? 10}
+                    onChange={(e) =>
+                      setForm({ ...form, crm_reminder_min_days: Number(e.target.value) })
+                    }
+                    className="input-field mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold">CRM Max Days</label>
+                  <input
+                    type="number"
+                    min={2}
+                    max={90}
+                    value={form.crm_reminder_max_days ?? 25}
+                    onChange={(e) =>
+                      setForm({ ...form, crm_reminder_max_days: Number(e.target.value) })
+                    }
+                    className="input-field mt-1"
+                  />
+                </div>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold">
+                  Mobile Push Webhook URL (Optional Free ntfy Topic)
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://ntfy.sh/your-private-karnatik-topic"
+                  value={form.ntfy_topic_url ?? ''}
+                  onChange={(e) => setForm({ ...form, ntfy_topic_url: e.target.value })}
+                  className="input-field mt-1"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold">Customer Support Hours</label>
+                <input
+                  type="text"
+                  value={form.support_hours ?? ''}
+                  onChange={(e) => setForm({ ...form, support_hours: e.target.value })}
+                  className="input-field mt-1"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold">Support / Festival Promo Banner</label>
+                <input
+                  type="text"
+                  placeholder="Use FESTIVAL27 for 10-15% off!"
+                  value={form.promo_banner_text ?? ''}
+                  onChange={(e) => setForm({ ...form, promo_banner_text: e.target.value })}
+                  className="input-field mt-1"
+                />
+                <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                  Set offer %, promo code, and timed countdown on Admin Dashboard → Top Storefront Offer Bar.
+                </p>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold">Support Policy / Return Notes</label>
+                <input
+                  type="text"
+                  value={form.support_notes ?? ''}
+                  onChange={(e) => setForm({ ...form, support_notes: e.target.value })}
+                  className="input-field mt-1"
+                />
+              </div>
             </div>
 
             <div className="flex flex-wrap gap-5 pt-2 text-xs">
@@ -256,6 +353,14 @@ export function AdminSettingsPage() {
                   onChange={(e) => setForm({ ...form, newsletter_enabled: e.target.checked })}
                 />
                 Newsletter Form Enabled
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.promo_banner_enabled)}
+                  onChange={(e) => setForm({ ...form, promo_banner_enabled: e.target.checked })}
+                />
+                Promo Announcement Banner Enabled
               </label>
             </div>
 
@@ -321,6 +426,16 @@ export function AdminSettingsPage() {
             </button>
           )}
         </div>
+      </div>
+
+      {/* Homepage Section Visibility Switches */}
+      <div className="mt-8">
+        <HomepageSectionsCard />
+      </div>
+
+      {/* Own Admin Username / Password & Create Additional Admins */}
+      <div className="mt-8">
+        <AdminAccessManager />
       </div>
 
       {/* Contact Messages */}

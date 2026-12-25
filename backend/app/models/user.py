@@ -19,11 +19,12 @@ class User(Base):
     __table_args__ = (
         CheckConstraint("user_type IN ('customer', 'admin')", name="ck_users_user_type"),
         Index("ix_users_email_hash", "email_hash"),
+        Index("ix_users_type_active_created", "user_type", "is_active", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     email: Mapped[str] = mapped_column(ProtectedText, nullable=False)
-    email_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    email_hash: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     user_type: Mapped[str] = mapped_column(String(20), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
@@ -47,7 +48,9 @@ class User(Base):
     cart: Mapped[Optional["Cart"]] = relationship(  # type: ignore[name-defined]
         back_populates="user", uselist=False, cascade="all, delete-orphan"
     )
-    orders: Mapped[List["Order"]] = relationship(back_populates="user")  # type: ignore[name-defined]
+    orders: Mapped[List["Order"]] = relationship(  # type: ignore[name-defined]
+        back_populates="user", foreign_keys="[Order.user_id]"
+    )
 
 
 class CustomerProfile(Base):
@@ -62,7 +65,7 @@ class CustomerProfile(Base):
     )
     full_name: Mapped[str] = mapped_column(ProtectedText, nullable=False)
     mobile_number: Mapped[str] = mapped_column(ProtectedText, nullable=False)
-    mobile_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    mobile_hash: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     terms_accepted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -118,9 +121,10 @@ class RolePermission(Base):
 
 
 class AdminUser(Base):
-    """Administrator & authorized staff profile with RBAC role and optional TOTP."""
+    """Administrator & authorized staff profile with RBAC role, optional username, and TOTP."""
 
     __tablename__ = "admin_users"
+    __table_args__ = (Index("ix_admin_users_username_hash", "username_hash"),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -130,6 +134,8 @@ class AdminUser(Base):
         Uuid(as_uuid=True), ForeignKey("roles.id", ondelete="RESTRICT"), nullable=False
     )
     display_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    username: Mapped[Optional[str]] = mapped_column(ProtectedText, nullable=True)
+    username_hash: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, unique=True)
     totp_secret_encrypted: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     totp_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -150,13 +156,20 @@ class UserSession(Base):
         CheckConstraint("session_scope IN ('customer', 'admin')", name="ck_user_sessions_scope"),
         Index("ix_user_sessions_expires_at", "expires_at"),
         Index("ix_user_sessions_user_id", "user_id"),
+        Index(
+            "ix_user_sessions_active_lookup",
+            "user_id",
+            "session_scope",
+            "revoked_at",
+            "expires_at",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    token_hash: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
     session_scope: Mapped[str] = mapped_column(String(20), nullable=False)
     remember_me: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     ip_address: Mapped[Optional[str]] = mapped_column(String(45), nullable=True)
@@ -178,7 +191,7 @@ class PasswordResetToken(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    token_hash: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
@@ -198,3 +211,13 @@ def _sync_customer_mobile_hash(_mapper, _connection, target: CustomerProfile) ->
     if target.mobile_number:
         plain = decrypt_pii(target.mobile_number) or ""
         target.mobile_hash = hash_lookup_key(plain, purpose="mobile")
+
+
+@event.listens_for(AdminUser, "before_insert")
+@event.listens_for(AdminUser, "before_update")
+def _sync_admin_username_hash(_mapper, _connection, target: AdminUser) -> None:
+    if target.username:
+        plain = (decrypt_pii(target.username) or "").strip()
+        target.username_hash = hash_lookup_key(plain, purpose="admin_username") if plain else None
+    else:
+        target.username_hash = None

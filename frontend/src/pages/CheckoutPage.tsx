@@ -1,13 +1,28 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ShieldCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  LocateFixed,
+  MapPin,
+  ShieldCheck,
+  Tag,
+} from 'lucide-react';
 import { apiFetch, formatInr } from '../api/client';
 import { SEOHead } from '../components/SEOHead';
 import { useCustomerAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useStoreInfo } from '../context/StoreContext';
 import { useToast } from '../context/ToastContext';
-import type { Address, OrderDetail } from '../types';
+import type {
+  Address,
+  CouponValidationResult,
+  CustomerPaymentPref,
+  LocationVerifyResult,
+  OrderDetail,
+  ReservationHold,
+} from '../types';
 
 export function CheckoutPage() {
   const { customer, loading: authLoading } = useCustomerAuth();
@@ -30,9 +45,31 @@ export function CheckoutPage() {
 
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'upi_manual'>('cod');
   const [upiRef, setUpiRef] = useState('');
+  const [savedUpiVpa, setSavedUpiVpa] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  // 10-15 min low-stock reservation hold
+  const [hold, setHold] = useState<ReservationHold | null>(null);
+  const [holdRemainingSec, setHoldRemainingSec] = useState<number | null>(null);
+  const [holdBlocked, setHoldBlocked] = useState(false);
+  const [holdMessage, setHoldMessage] = useState('');
+  const [reserving, setReserving] = useState(false);
+
+  // Delivery GPS / PIN location verification
+  const [gpsLat, setGpsLat] = useState<number | null>(null);
+  const [gpsLng, setGpsLng] = useState<number | null>(null);
+  const [gpsVerified, setGpsVerified] = useState(false);
+  const [locationVerifying, setLocationVerifying] = useState(false);
+  const [locationResult, setLocationResult] = useState<LocationVerifyResult | null>(null);
+  const [locationError, setLocationError] = useState('');
+
+  // Coupon state
+  const [couponInput, setCouponInput] = useState('');
+  const [couponApplying, setCouponApplying] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState<CouponValidationResult | null>(null);
+  const [couponError, setCouponError] = useState('');
 
   useEffect(() => {
     if (!authLoading && !customer) {
@@ -40,18 +77,189 @@ export function CheckoutPage() {
     }
   }, [authLoading, customer, navigate]);
 
+  const reserveStock = useCallback(async () => {
+    if (!customer || cart.items.length === 0) return;
+    setReserving(true);
+    try {
+      const res = await apiFetch<ReservationHold>('/api/v1/checkout/reserve', {
+        method: 'POST',
+      });
+      if (res && typeof res === 'object' && res.expires_at) {
+        setHold(res);
+        setHoldBlocked(false);
+        setHoldMessage('');
+      }
+    } catch (err) {
+      setHold(null);
+      setHoldRemainingSec(null);
+      setHoldBlocked(true);
+      setHoldMessage(
+        err instanceof Error
+          ? err.message
+          : 'Another shopper currently holds a checkout reservation on limited stock.'
+      );
+    } finally {
+      setReserving(false);
+    }
+  }, [customer, cart.items.length]);
+
   useEffect(() => {
     if (!customer) return;
     setRecipientName(customer.full_name);
     setMobile(customer.mobile_number);
     apiFetch<Address[]>('/api/v1/account/addresses')
       .then((rows) => {
-        setAddresses(rows);
-        const def = rows.find((a) => a.is_default) || rows[0];
+        const list = Array.isArray(rows) ? rows : [];
+        setAddresses(list);
+        const def = list.find((a) => a.is_default) || list[0];
         if (def) setSelectedAddressId(def.id);
       })
       .catch(() => setAddresses([]));
-  }, [customer]);
+
+    apiFetch<CustomerPaymentPref>('/api/v1/account/payment-preference')
+      .then((pref) => {
+        if (!pref || typeof pref !== 'object') return;
+        if (
+          pref.preferred_method === 'upi_manual' &&
+          storeInfo.upi_manual_enabled &&
+          storeInfo.upi_vpa
+        ) {
+          setPaymentMethod('upi_manual');
+        } else if (pref.preferred_method === 'cod' && storeInfo.cod_enabled) {
+          setPaymentMethod('cod');
+        }
+        if (pref.saved_upi_vpa) setSavedUpiVpa(pref.saved_upi_vpa);
+      })
+      .catch(() => {});
+  }, [customer, storeInfo.cod_enabled, storeInfo.upi_manual_enabled, storeInfo.upi_vpa]);
+
+  useEffect(() => {
+    if (customer && cart.items.length > 0) {
+      void reserveStock();
+    }
+  }, [customer, cart.items.length, reserveStock]);
+
+  useEffect(() => {
+    if (!hold?.expires_at) {
+      setHoldRemainingSec(null);
+      return;
+    }
+    const updateTimer = () => {
+      const diff = Math.max(0, Math.floor((new Date(hold.expires_at).getTime() - Date.now()) / 1000));
+      setHoldRemainingSec(diff);
+    };
+    updateTimer();
+    const timerId = window.setInterval(updateTimer, 1000);
+    return () => window.clearInterval(timerId);
+  }, [hold]);
+
+  useEffect(() => {
+    setLocationResult(null);
+    setLocationError('');
+    setGpsVerified(false);
+    setGpsLat(null);
+    setGpsLng(null);
+  }, [selectedAddressId, postalCode, stateName]);
+
+  const handleVerifyLocation = async (useGps: boolean) => {
+    const selectedAddr = addresses.find((a) => a.id === selectedAddressId);
+    const activePin =
+      selectedAddressId !== 'new' && selectedAddr ? selectedAddr.postal_code : postalCode.trim();
+    const activeState =
+      selectedAddressId !== 'new' && selectedAddr ? selectedAddr.state : stateName.trim();
+
+    if (!/^[1-9][0-9]{5}$/.test(activePin)) {
+      setLocationError('Enter or select a valid 6-digit Indian PIN code before verifying.');
+      return;
+    }
+
+    setLocationError('');
+    setLocationVerifying(true);
+
+    const submitVerification = async (lat: number | null, lng: number | null) => {
+      try {
+        const res = await apiFetch<LocationVerifyResult>('/api/v1/checkout/verify-location', {
+          method: 'POST',
+          body: JSON.stringify({
+            postal_code: activePin,
+            state: activeState || 'Karnataka',
+            gps_latitude: lat,
+            gps_longitude: lng,
+          }),
+        });
+        setLocationResult(res);
+        setGpsLat(lat);
+        setGpsLng(lng);
+        setGpsVerified(Boolean(res.gps_verified));
+        if (!res.serviceable) {
+          setLocationError(res.message);
+        } else {
+          showToast(res.message, 'success');
+        }
+      } catch (err) {
+        setLocationResult(null);
+        setLocationError(
+          err instanceof Error ? err.message : 'Unable to verify delivery location.'
+        );
+      } finally {
+        setLocationVerifying(false);
+      }
+    };
+
+    if (!useGps) {
+      await submitVerification(null, null);
+      return;
+    }
+
+    if (!navigator.geolocation) {
+      setLocationVerifying(false);
+      setLocationError('Browser GPS is unavailable here. Use "Verify PIN Only" instead.');
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        void submitVerification(
+          Number(pos.coords.latitude.toFixed(6)),
+          Number(pos.coords.longitude.toFixed(6))
+        );
+      },
+      () => {
+        setLocationVerifying(false);
+        setLocationError(
+          'GPS permission denied or timed out. Allow location access or use "Verify PIN Only".'
+        );
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  };
+
+  const handleApplyCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) {
+      setCouponError('Please enter a coupon code.');
+      return;
+    }
+    setCouponApplying(true);
+    setCouponError('');
+    try {
+      const res = await apiFetch<CouponValidationResult>('/api/v1/checkout/apply-coupon', {
+        method: 'POST',
+        body: JSON.stringify({ code }),
+      });
+      setAppliedCoupon(res);
+      setCouponInput(res.code);
+      showToast(
+        `Coupon ${res.code} applied: ${res.applied_percent}% off (${formatInr(res.discount_inr)} saved)!`,
+        'success'
+      );
+    } catch (err) {
+      setAppliedCoupon(null);
+      setCouponError(err instanceof Error ? err.message : 'Unable to apply coupon code.');
+    } finally {
+      setCouponApplying(false);
+    }
+  };
 
   if (!customer) return null;
 
@@ -69,6 +277,10 @@ export function CheckoutPage() {
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!locationResult?.serviceable) {
+      setError('Please verify your delivery PIN or GPS location before placing your order.');
+      return;
+    }
     setError('');
     setSubmitting(true);
 
@@ -80,6 +292,10 @@ export function CheckoutPage() {
               payment_method: paymentMethod,
               upi_reference_id: paymentMethod === 'upi_manual' ? upiRef.trim() || null : null,
               customer_notes: notes.trim() || null,
+              coupon_code: appliedCoupon?.code ?? null,
+              gps_latitude: gpsLat !== null ? String(gpsLat) : null,
+              gps_longitude: gpsLng !== null ? String(gpsLng) : null,
+              gps_verified: gpsVerified,
             }
           : {
               new_address: {
@@ -97,6 +313,10 @@ export function CheckoutPage() {
               payment_method: paymentMethod,
               upi_reference_id: paymentMethod === 'upi_manual' ? upiRef.trim() || null : null,
               customer_notes: notes.trim() || null,
+              coupon_code: appliedCoupon?.code ?? null,
+              gps_latitude: gpsLat !== null ? String(gpsLat) : null,
+              gps_longitude: gpsLng !== null ? String(gpsLng) : null,
+              gps_verified: gpsVerified,
             };
 
       const order = await apiFetch<OrderDetail>('/api/v1/checkout', {
@@ -127,6 +347,60 @@ export function CheckoutPage() {
         <p className="mt-1 text-sm text-[var(--text-muted)]">
           Ordering as {customer.full_name} ({customer.email}) • {customer.mobile_number}
         </p>
+
+        {holdBlocked ? (
+          <div
+            role="alert"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+              <div>
+                <p className="font-semibold">Limited-Stock Checkout Lock Active</p>
+                <p className="text-xs">{holdMessage}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void reserveStock()}
+              disabled={reserving}
+              className="btn-outline px-3 py-1.5 text-xs"
+            >
+              {reserving ? 'Checking...' : 'Retry Stock Hold'}
+            </button>
+          </div>
+        ) : hold && holdRemainingSec !== null ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--brand-primary)]/25 bg-[var(--accent-pastel)]/55 px-4 py-3 text-xs text-[var(--text-primary)]">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-[var(--brand-primary)]" />
+              <span>
+                {holdRemainingSec > 0 ? (
+                  <>
+                    <strong>{hold.hold_minutes}-Minute Exclusive Checkout Lock:</strong> Stock is
+                    held for you for{' '}
+                    <strong>
+                      {Math.floor(holdRemainingSec / 60)}:
+                      {String(holdRemainingSec % 60).padStart(2, '0')}
+                    </strong>
+                    .
+                  </>
+                ) : (
+                  <strong>Your stock reservation window expired.</strong>
+                )}
+              </span>
+            </div>
+            {holdRemainingSec === 0 && (
+              <button
+                type="button"
+                onClick={() => void reserveStock()}
+                disabled={reserving}
+                className="btn-primary px-3 py-1 text-xs"
+              >
+                Renew Hold
+              </button>
+            )}
+          </div>
+        ) : null}
 
         {error && (
           <div role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-900">
@@ -303,9 +577,60 @@ export function CheckoutPage() {
               )}
             </section>
 
+            {/* GPS & Serviceability Verification */}
+            <section className="card-surface p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold">2. Delivery Location &amp; GPS Verification</h2>
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">
+                    Verify serviceability with browser GPS or PIN code before confirming your
+                    order.
+                  </p>
+                </div>
+                {locationResult?.serviceable && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {locationResult.gps_verified ? 'GPS + PIN Verified' : 'PIN Verified'}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => void handleVerifyLocation(true)}
+                  disabled={locationVerifying}
+                  className="btn-primary px-4 py-2 text-xs"
+                >
+                  <LocateFixed className="h-4 w-4" />
+                  {locationVerifying ? 'Verifying...' : 'Verify GPS Location'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleVerifyLocation(false)}
+                  disabled={locationVerifying}
+                  className="btn-outline px-4 py-2 text-xs"
+                >
+                  <MapPin className="h-4 w-4" />
+                  Verify PIN Only
+                </button>
+              </div>
+
+              {locationResult && locationResult.serviceable && (
+                <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                  {locationResult.message} ({locationResult.region_label})
+                </p>
+              )}
+              {locationError && (
+                <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-900">
+                  {locationError}
+                </p>
+              )}
+            </section>
+
             {/* Payment Method */}
             <section className="card-surface p-6">
-              <h2 className="text-xl font-bold">2. Payment Method</h2>
+              <h2 className="text-xl font-bold">3. Payment Method</h2>
               <div className="mt-4 space-y-3">
                 {storeInfo.cod_enabled && (
                   <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--border-subtle)] p-4 text-sm">
@@ -337,11 +662,17 @@ export function CheckoutPage() {
                     <div className="w-full">
                       <p className="font-semibold">Direct UPI Transfer</p>
                       <p className="text-xs text-[var(--text-muted)]">
-                        Pay {formatInr(cart.total_inr)} to UPI ID{' '}
-                        <strong className="text-[var(--text-primary)]">{storeInfo.upi_vpa}</strong>{' '}
+                        Pay{' '}
+                        {formatInr(appliedCoupon ? appliedCoupon.total_inr : cart.total_inr)} to UPI
+                        ID <strong className="text-[var(--text-primary)]">{storeInfo.upi_vpa}</strong>{' '}
                         ({storeInfo.upi_payee_name}), then enter your UTR/reference below for
                         verification.
                       </p>
+                      {savedUpiVpa && (
+                        <p className="mt-1 text-[11px] text-[var(--brand-primary)]">
+                          Saved preferred customer UPI ID: <strong>{savedUpiVpa}</strong>
+                        </p>
+                      )}
                       {paymentMethod === 'upi_manual' && (
                         <input
                           type="text"
@@ -402,27 +733,108 @@ export function CheckoutPage() {
                 </li>
               ))}
             </ul>
+
+            {/* Festival & Lucky Offer Coupon Box */}
+            <div className="mt-4 border-t border-[var(--border-subtle)] pt-4">
+              <label htmlFor="co-coupon" className="flex items-center gap-1.5 text-xs font-semibold">
+                <Tag className="h-3.5 w-3.5 text-[var(--brand-primary)]" />
+                Have a Festival or Offer Coupon?
+              </label>
+              <div className="mt-2 flex gap-2">
+                <input
+                  id="co-coupon"
+                  type="text"
+                  value={couponInput}
+                  onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                  placeholder="e.g. FESTIVAL27"
+                  disabled={Boolean(appliedCoupon)}
+                  className="input-field py-2 text-xs uppercase"
+                />
+                {appliedCoupon ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedCoupon(null);
+                      setCouponInput('');
+                      setCouponError('');
+                    }}
+                    className="btn-outline shrink-0 px-3 py-2 text-xs"
+                  >
+                    Remove
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleApplyCoupon()}
+                    disabled={couponApplying}
+                    className="btn-outline shrink-0 px-3 py-2 text-xs"
+                  >
+                    {couponApplying ? 'Checking...' : 'Apply'}
+                  </button>
+                )}
+              </div>
+              {appliedCoupon && (
+                <p className="mt-1.5 text-xs text-emerald-800">
+                  <strong>{appliedCoupon.code}</strong> ({appliedCoupon.applied_percent}% off)
+                  applied!
+                  {appliedCoupon.slots_remaining !== null &&
+                    ` ${appliedCoupon.slots_remaining} member slots left.`}
+                </p>
+              )}
+              {couponError && (
+                <p role="alert" className="mt-1.5 text-xs text-red-700">
+                  {couponError}
+                </p>
+              )}
+            </div>
+
             <dl className="mt-4 space-y-2 border-t border-[var(--border-subtle)] pt-4 text-sm">
               <div className="flex justify-between">
                 <dt className="text-[var(--text-muted)]">Subtotal</dt>
-                <dd>{formatInr(cart.subtotal_inr)}</dd>
+                <dd>{formatInr(appliedCoupon ? appliedCoupon.subtotal_inr : cart.subtotal_inr)}</dd>
               </div>
+              {appliedCoupon && Number.parseFloat(appliedCoupon.discount_inr) > 0 && (
+                <div className="flex justify-between text-emerald-800">
+                  <dt>Coupon Discount ({appliedCoupon.applied_percent}%)</dt>
+                  <dd>-{formatInr(appliedCoupon.discount_inr)}</dd>
+                </div>
+              )}
               <div className="flex justify-between">
                 <dt className="text-[var(--text-muted)]">Shipping</dt>
                 <dd>
-                  {Number.parseFloat(cart.shipping_charge_inr) === 0
+                  {Number.parseFloat(
+                    appliedCoupon ? appliedCoupon.shipping_charge_inr : cart.shipping_charge_inr
+                  ) === 0
                     ? 'Free'
-                    : formatInr(cart.shipping_charge_inr)}
+                    : formatInr(
+                        appliedCoupon ? appliedCoupon.shipping_charge_inr : cart.shipping_charge_inr
+                      )}
                 </dd>
               </div>
               <div className="flex justify-between text-base font-bold">
                 <dt>Grand Total</dt>
-                <dd className="text-[var(--brand-primary)]">{formatInr(cart.total_inr)}</dd>
+                <dd className="text-[var(--brand-primary)]">
+                  {formatInr(appliedCoupon ? appliedCoupon.total_inr : cart.total_inr)}
+                </dd>
               </div>
             </dl>
-            <button type="submit" disabled={submitting} className="btn-primary mt-6 w-full py-3">
+            <button
+              type="submit"
+              disabled={
+                submitting ||
+                holdBlocked ||
+                holdRemainingSec === 0 ||
+                !locationResult?.serviceable
+              }
+              className="btn-primary mt-6 w-full py-3 disabled:cursor-not-allowed disabled:opacity-60"
+            >
               {submitting ? 'Placing Order...' : 'Place Order'}
             </button>
+            {!locationResult?.serviceable && !holdBlocked && (
+              <p className="mt-2 text-center text-[11px] text-[var(--text-muted)]">
+                Verify your PIN or GPS location above to enable Place Order.
+              </p>
+            )}
           </div>
         </form>
       </div>

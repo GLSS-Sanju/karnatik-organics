@@ -1,7 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, ChevronRight, Minus, Plus, ShoppingBag, Star, Zap } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronRight,
+  Minus,
+  Plus,
+  ShoppingBag,
+  Star,
+  Zap,
+} from 'lucide-react';
 import { apiFetch, formatInr } from '../api/client';
+import { ProductMediaGallery } from '../components/ProductMediaGallery';
 import { SEOHead } from '../components/SEOHead';
 import { useCustomerAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -203,42 +213,29 @@ export function ProductDetailPage() {
         </nav>
 
         <div className="mt-6 grid gap-10 lg:grid-cols-2">
-          {/* Gallery */}
-          <div>
-            <div className={`overflow-hidden rounded-3xl border p-4 shadow-sm ${pastel.stageBg} ${pastel.cardBorder}`}>
-              <img
-                src={activeImage}
-                alt={product.name}
-                width={768}
-                height={768}
-                className="aspect-square w-full object-contain drop-shadow-sm transition-transform duration-500 hover:scale-[1.03]"
-              />
-            </div>
-            {product.images.length > 1 && (
-              <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
-                {product.images.map((img) => (
-                  <button
-                    key={img.id}
-                    type="button"
-                    onClick={() => setActiveImage(img.file_path)}
-                    className={`h-20 w-24 shrink-0 overflow-hidden rounded-xl border-2 transition-all ${
-                      activeImage === img.file_path
-                        ? 'border-[var(--brand-primary)]'
-                        : 'border-[var(--border-subtle)] opacity-75 hover:opacity-100'
-                    }`}
-                  >
-                    <img
-                      src={img.file_path}
-                      alt={img.alt_text}
-                      width={96}
-                      height={80}
-                      className="h-full w-full bg-[var(--bg-subtle)] object-contain p-1"
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          {/* Amazon/Flipkart-style Photo & Video Gallery */}
+          <ProductMediaGallery
+            productName={product.name}
+            images={
+              product.images.length > 0
+                ? product.images
+                : activeImage
+                  ? [
+                      {
+                        id: 'fallback',
+                        file_path: activeImage,
+                        alt_text: product.name,
+                        display_order: 0,
+                        is_primary: true,
+                      },
+                    ]
+                  : []
+            }
+            videos={product.videos || []}
+            stageBgClass={pastel.stageBg}
+            cardBorderClass={pastel.cardBorder}
+            onActiveImageChange={setActiveImage}
+          />
 
           {/* Info & Buy */}
           <div>
@@ -260,6 +257,10 @@ export function ProductDetailPage() {
               {outOfStock ? (
                 <span className="rounded-full bg-red-100 px-3 py-0.5 text-xs font-semibold text-red-800 dark:bg-red-950 dark:text-red-200">
                   Out of Stock
+                </span>
+              ) : product.available_quantity <= 5 ? (
+                <span className="rounded-full bg-amber-100 px-3 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                  Only {product.available_quantity} left — order soon!
                 </span>
               ) : (
                 <span className="rounded-full bg-emerald-100 px-3 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
@@ -376,8 +377,16 @@ export function ProductDetailPage() {
               ) : (
                 product.reviews.map((rev) => (
                   <div key={rev.id} className="card-surface p-5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold">{rev.reviewer_name}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold">{rev.reviewer_name}</span>
+                        {rev.verified_purchase && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                            Verified Purchase
+                          </span>
+                        )}
+                      </div>
                       <div className="flex items-center gap-0.5 text-amber-500">
                         {Array.from({ length: rev.rating }).map((_, idx) => (
                           <Star key={idx} className="h-4 w-4 fill-current" />

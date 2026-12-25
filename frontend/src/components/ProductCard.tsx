@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ShoppingBag, Zap } from 'lucide-react';
-import { formatInr } from '../api/client';
+import { Heart, ShoppingBag, Zap } from 'lucide-react';
+import { apiFetch, formatInr } from '../api/client';
+import { useCustomerAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import type { ProductSummary } from '../types';
@@ -10,15 +11,41 @@ import { ProductBotanicalAccent } from './BotanicalOrnaments';
 
 export function ProductCard({ product }: { product: ProductSummary }) {
   const { addToCart } = useCart();
+  const { customer } = useCustomerAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+  const [savedWish, setSavedWish] = useState(false);
 
   const outOfStock = product.available_quantity <= 0 || product.stock_status === 'out_of_stock';
   const lowStock = !outOfStock && product.stock_status === 'low_stock';
+  const discPct = Number.parseFloat(product.discount_percent || '0');
+  const displayPrice = product.effective_price_inr || product.price_inr;
   const imageSrc = product.primary_image || '/images/products/coconut-radiance.jpg';
   const webpSrc = toWebpUrl(imageSrc);
   const pastel = getProductPastelTheme(`${product.slug} ${product.name}`);
+
+  const handleSaveWishlist = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!customer) {
+      navigate('/login');
+      return;
+    }
+    try {
+      if (savedWish) {
+        await apiFetch(`/api/v1/account/wishlist/${product.id}`, { method: 'DELETE' });
+        setSavedWish(false);
+        showToast('Removed from wishlist.', 'info');
+      } else {
+        await apiFetch(`/api/v1/account/wishlist/${product.id}`, { method: 'POST' });
+        setSavedWish(true);
+        showToast(`${product.name} saved to wishlist.`, 'success');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to update wishlist.', 'error');
+    }
+  };
 
   const handleAdd = async () => {
     setBusy(true);
@@ -65,6 +92,14 @@ export function ProductCard({ product }: { product: ProductSummary }) {
           />
         </picture>
         <ProductBotanicalAccent variant={pastel.variant} />
+        <button
+          type="button"
+          onClick={(e) => void handleSaveWishlist(e)}
+          aria-label={`Save ${product.name} to wishlist`}
+          className="absolute right-2.5 top-2.5 z-30 rounded-full bg-white/85 p-1.5 text-[#183D27] shadow-sm transition-colors hover:bg-white dark:bg-slate-900/80 dark:text-amber-300"
+        >
+          <Heart className={`h-3.5 w-3.5 ${savedWish ? 'fill-red-500 text-red-500' : ''}`} />
+        </button>
         {(outOfStock || lowStock) && (
           <div className="absolute left-2.5 top-2.5 z-30">
             {outOfStock ? (
@@ -110,10 +145,20 @@ export function ProductCard({ product }: { product: ProductSummary }) {
           {product.short_description}
         </p>
 
-        <div className="mt-2.5 flex items-baseline justify-center gap-1.5">
+        <div className="mt-2.5 flex flex-wrap items-baseline justify-center gap-1.5">
           <span className="text-sm font-bold text-[#183D27] dark:text-[var(--brand-primary)]">
-            {formatInr(product.price_inr)}
+            {formatInr(displayPrice)}
           </span>
+          {discPct > 0 && (
+            <>
+              <span className="text-xs line-through text-[var(--text-muted)]">
+                {formatInr(product.price_inr)}
+              </span>
+              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+                -{discPct}%
+              </span>
+            </>
+          )}
           <span className="text-[11px] text-[var(--text-muted)]">• {product.weight_grams}g</span>
         </div>
 

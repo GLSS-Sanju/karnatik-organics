@@ -1,7 +1,7 @@
 # UI/UX Design Specification — Karnatik Organics
 
-**Document Version:** 1.1  
-**Date:** 2026-12-12
+**Document Version:** 1.2  
+**Date:** 2026-12-16
 
 ---
 
@@ -37,21 +37,25 @@
 
 ---
 
-## 2. Storefront Page Inventory & Structure (14+ Pages)
+## 2. Storefront Page Inventory & Structure (19 Storefront Routes)
 
 ### Navigation Chrome
-- **Announcement Strip:** Forest-green slim banner displaying `"Discover the goodness of nature with our handmade organic soaps."` and a one-tap `Call Us: +91-7899898719` (`tel:`) badge gated on `storeInfo.business_phone`.
+- **Announcement Strip:** Forest-green slim banner displaying `"Discover the goodness of nature with our handmade organic soaps."` (configurable in Admin Promo Banner Settings) and a one-tap `Call Us: +91-7899898719` (`tel:`) badge gated on `storeInfo.business_phone`.
 - **Sticky Header:** Brand logo (`Karnatik Organics` + `Feel the real. Be the real.`), Links (`Home`, `Shop`, `Ingredients`, `About`, `Contact`), Search Bar, Dark Mode Toggle (`Sun`/`Moon`), Cart Button with live badge count, Account Menu (`Login` / `Register` or `My Account` + `Logout`), Mobile Drawer menu (`< 768px` including one-tap `Call Us`).
-- **Floating Quick Actions:** Fixed bottom-right `Call Us` button (opposite bottom-left `Back to top` button).
-- **Footer:** Forest-green footer with brand mission, Quick Links (`Home`, `Shop`, `Ingredients`, `About`, `Contact`, `Sitemap`), Customer Support links, live Business Contact Info, conditional Newsletter subscription (`newsletter_enabled`), and dynamic Copyright year.
+- **Floating Quick Actions & Consent:** Fixed bottom-right `Call Us` button (opposite bottom-left `Back to top` button) and dismissible **Cookie & Privacy Consent Banner** (`CookieConsentBanner.tsx`) gating optional Google Maps / analytics preferences via `secureCache.ts`.
+- **Footer:** Forest-green footer with brand mission, Quick Links (`Home`, `Shop`, `Ingredients`, `About`, `Contact`, `Sitemap`), Customer Support links (`My Account`, `Cart`, `Terms`, `Privacy`, `Refund Policy`), live Business Contact Info, conditional Newsletter subscription (`newsletter_enabled`), and dynamic Copyright year.
 
 ### Page Breakdown
 
 1. **`/` — Home Page**
-   - Hero Banner: Split botanical hero (`Give Your Skin The Real Soap.`, `Shop Now` button, `Explore Ingredients` link, preloaded WebP collection banner + backlit botanical backdrop).
-   - Featured Soaps Grid (5-column desktop / 2-column mobile grid with distinct pastel stages matching each soap variant) & Best-Selling Soaps section.
+   - Dismissible **Getting Started** onboarding banner persisted via encrypted `secureCache.ts`.
+   - **Auto-Changing Banner Slider** (`HeroBannerSlider`): full-width 1–10 scheduled slides using `<picture>` WebP desktop/mobile images, fade transition, arrows/dots/swipe/keyboard controls, pause on hover/touch + pause button, static single-banner mode, `prefers-reduced-motion` support.
+   - **Scrolling Strip** (`ScrollingTicker`): pure-CSS seamless duplicated marquee supporting text, product links, offers, and click-to-copy coupon codes (auto-hidden when expired/inactive/exhausted), RTL/LTR direction, adjustable speed, pause on hover + play/pause toggle, static wrapped list for reduced motion.
+   - Hero Banner: Split botanical hero (`Give Your Skin The Real Soap.`, `Shop Now` button, `Explore Ingredients` link, preloaded WebP collection banner + backlit botanical backdrop with visible dark-forest styling and readable gradient scrim in Dark Mode).
+   - Featured Soaps Grid (5-column desktop / 2-column mobile grid with pastel stages, Wishlist toggles & discount badges), **Deals & Festival Offers** banner (`/api/v1/public/offers`), **Buy Again** shelf (`/api/v1/account/buy-again` when logged in), and Best-Selling Soaps section.
    - "Why Choose Karnatik Organics?" 5-pillar strip (`Cold-Pressed Oils`, `Small-Batch Control`, `Gentle Cleansing`, `Clean Formulation`, `Real Oils & Butters`).
    - "Pure Care, Naturally" Brand Story editorial split with botanical photography + **Customer Voices** card (showing approved DB reviews or explicit verification standard).
+   - **Auto-Playing Video Row** (`VideoRow`): up to 5 muted looped inline videos on desktop (3 tablet, 1–2 mobile), auto-advancing loop with arrows & swipe, `IntersectionObserver` visibility gating, poster + `preload="metadata"`, tap/click modal player with sound & controls, optional product link.
    - Interactive FAQ Accordion with one-tap `Call Us` support CTA + Trust Strip & Quality Badges.
 
 2. **`/shop` — Shop / Products Page**
@@ -92,40 +96,49 @@
     - Empty cart state with **Browse Soaps** link.
 
 11. **`/checkout` — Checkout**
-    - Step/section layout: Contact Info -> Saved Address Picker or New Address Form -> Payment Method Selection (`Cash on Delivery`, plus `UPI` / `Online Gateway` only if enabled in Store Settings) -> Order Summary -> Place Order button.
+    - Live **10–15 Minute Stock Hold Countdown** banner (`POST /checkout/reserve`; displays retry hold prompt on `409` conflict while disabling submission).
+    - Contact Info -> Saved Address Picker or New Address Form -> **Delivery Location & GPS Verification** (`Verify GPS Location` / `Verify PIN Only` via `POST /checkout/verify-location`) -> Payment Method Selection (`Cash on Delivery`, plus `Manual UPI` prefetched from saved customer payment preferences if enabled) -> **Festival / Lucky Coupon Input** (`POST /checkout/apply-coupon`) -> Order Summary -> Place Order button.
     - Note for UPI (when enabled): shows merchant UPI ID / amount and optional UTR field cleanly without ever asking for card numbers, CVV, or bank PINs.
 
 12. **`/order-confirmation/:orderNumber` — Order Confirmation**
     - Success banner, Order Number, Order Date, Status badge, Customer & Shipping Address details, Itemized product table, Payment Method & Status, Print Receipt button (`@media print` stylesheet), links to **Track Order** and **Continue Shopping**.
 
 13. **`/account` — Customer Dashboard**
-    - Tabbed/sidebar layout:
-      - **Profile:** Edit permitted fields (Full Name, Mobile Number).
-      - **Saved Addresses:** Add, edit, set default, delete delivery addresses.
-      - **My Orders:** Order history table with status badges, payment status, View Details / Track Order actions.
-      - **Security:** Change Password form + Logout button.
+    - Seven-tab sidebar layout:
+      - **My Orders:** Order history cards with status badges, payment status, expected delivery date, dispatch stage/location, prominent **6-Digit Delivery OTP Card** (`customer_delivery_otp`) while awaiting delivery, `Cancel Locked` indicator, and View Details / Track Delivery actions.
+      - **Notifications:** Order confirmation, delivery date, and dispatch location notifications + `Mark All Read`.
+      - **Wishlist:** Saved favorite products with effective discounted prices, `Add to Cart`, and remove controls.
+      - **Profile Details:** Edit permitted fields (Full Name, Mobile Number).
+      - **Saved Addresses:** Add and delete delivery addresses.
+      - **Payment Preferences:** Save preferred COD or Manual UPI VPA (never cards/CVV/bank logins).
+      - **Change Password & Security:** Update password + Logout button.
 
 14. **`/orders/:orderNumber/track` — Order Tracking**
-    - 6-step milestone progress stepper (`Order Placed` → `Order Confirmed` → `Processing` → `Shipped` → `Out for Delivery` → `Delivered`), plus `Cancelled` state banner if cancelled.
-    - Timestamped status history log.
-    - **Cancel Order** button (visible only when `status in ['order_placed', 'order_confirmed']`) triggering an accessible confirmation modal requiring confirmation.
+    - 6-step milestone progress stepper (`Order Placed` → `Order Confirmed` → `Processing` → `Shipped` → `Out for Delivery` → `Delivered`), plus Delivery Date, Dispatch Stage (`Confirmed`, `Packing`, `Near Your Location`), Current Location card, `GPS Verified` badge, applied coupon summary, and `Cancelled` state banner if cancelled.
+    - **Delivery OTP Verification & Print Summary:** Displays a dedicated Flipkart/Amazon-style **Doorstep Delivery Verification OTP** box while out for delivery or dispatched, `OTP Verified Delivery` confirmation once completed, and a clean print receipt trigger (`Print Summary`).
+    - **Cancel Order** button when within the 24-hour window (`order_placed` or `order_confirmed`) triggering an accessible confirmation modal; transitions visibly to a disabled **`Cancel Locked`** button displaying the 24-hour lock reason rather than disappearing while awaiting delivery.
 
-15. **Supporting Pages:** `/terms`, `/privacy`, and Custom `/404` page with quick navigation back to `/` and `/shop`.
+15. **Supporting Pages:** `/terms`, `/privacy`, `/refund-policy` (Refund & Cancellation Policy), and Custom `/404` page with quick navigation back to `/` and `/shop`.
 
 ---
 
 ## 3. Administrator Console UI (`/admin/*`)
 
-Completely separate layout shell (`AdminLayout`) with dark/light theme support, fixed collapsible sidebar, top bar displaying admin name + role + logout button, and strictly guarded routes:
-- `/admin/login`: Clean dedicated login page (+ TOTP input step if MFA enabled).
-- `/admin/dashboard`: 4 KPI summary cards + 14-Day Revenue Chart + Low-Stock Alert panel + Recent Orders table + live **Store Onboarding & Launch Checklist**.
+Completely separate layout shell (`AdminLayout`) with dark/light theme support, fixed collapsible sidebar, top bar displaying admin name + role + live **Notification Bell** + **Desktop System Alert** integration + logout button, and strictly guarded routes:
+- `/admin/login`: Clean dedicated login page accepting email **or username** (+ TOTP input step if MFA enabled).
+- `/admin/dashboard`: 4 KPI cards + **Profit & Loss (P&L)** & **Super-Admin Soap Investment** strips + **Timed Top Storefront Offer Bar & Timer** controller (`coupons.manage`) + **Super-Admin Data Reset & Factory Wipe** panel (`data.reset`) + 14-Day Revenue Chart + **10–25 Day Two-Time CRM Follow-Up Queue** + Low-Stock Alert panel + Recent Orders table + live **Store Onboarding & Launch Checklist** + **Admin Credentials & Multi-Admin Team (`AdminAccessManager`)** across `5–6+` admin accounts.
 - `/admin/customers`: Searchable table (ID, Name, Email, Mobile, Joined Date, Status badge, Order Count), Customer Order History modal, Activate/Suspend confirmation modal, and cryptographic storage notice. Zero password/token fields anywhere.
-- `/admin/products`: Product table + Create/Edit Product Drawer/Modal + Category creation + Multi-Image Upload & Reorder manager + Customer Review Moderation panel (approve/hide reviews).
-- `/admin/orders`: Filterable orders table + Order Detail Modal (items, address, payment status verification, delivery status transition dropdown with note, status history timeline).
+- `/admin/products`: Product table (with discount `%` and Super-Admin-restricted `cost_price_inr`) + Create/Edit Product Drawer/Modal + Category creation + Multi-Image Upload & Reorder manager + Customer Review Moderation panel.
+- `/admin/banners`: Homepage Banner Slider management table, slide-over create/edit drawer (desktop + optional mobile image, scheduling), reorder, active toggle, live preview, and autoplay settings.
+- `/admin/ticker`: Scrolling Strip management with type picker (`Text`, `Product`, `Offer`, `Coupon` linked to `/admin/coupons`), live status badge for expired/inactive coupons, reorder, scheduling, and direction/speed/separator settings.
+- `/admin/videos`: Auto-Playing Video Row manager with video & poster upload, conversion status badges (`Uploading`/`Converting`/`Ready`/`Failed` + Retry button), product link, reorder, and visible-count/autoplay settings.
+- `/admin/festivals`: Festival Themes manager with 24 pre-seeded Indian & seasonal presets plus custom theme creation, schedule date pickers, hex colour pickers, effect & corner-art selectors, snow-pile toggle, optional WebP backdrop upload, live mini preview, and on/off switch.
+- `/admin/coupons`: Festival & offer promo code creator (`fixed` % or `lucky_range` 10%–15%), member limit tracking, single-use toggle, homepage promo flag, and expiry controls.
+- `/admin/orders`: Filterable orders table + Order Detail Modal (items, address, GPS badge, coupon discount, payment verification, **Delivery Person assignment**, **Super-Admin 6-digit OTP generation**, **Customer OTP verification to mark Delivered**, **Confirm with Expected Delivery Date**, and granular **Tracking Stage / Location** updates).
 - `/admin/inventory`: Stock levels overview with Low-Stock / Out-of-Stock filter tabs + Stock Adjustment modal (positive/negative delta + reason) + Inventory Transaction ledger table.
 - `/admin/reports`: Period toggle (Daily/Weekly/Monthly) + Product-wise & Best-Seller tables + CSV & Excel (`.xlsx`) downloads for **Sales**, **Orders**, and **Customers**.
 - `/admin/audit-logs`: Searchable security & administrative audit trail viewer (`audit.read` permission).
-- `/admin/settings`: Store Info, Shipping & Payment toggles, Optional SMTP/Maps/Newsletter status, Submitted Contact Messages inbox, and Admin 2FA TOTP setup/disable controls.
+- `/admin/settings`: Store Info, Shipping, Payment toggles, Low-Stock Hold minutes, CRM 10–25d reminder days, optional `ntfy` mobile push URL, promo banner, support hours/notes, Optional SMTP/Maps/Newsletter status, Submitted Contact Messages inbox, self-service Admin credentials rotation, `super_admin` multi-admin account creation & RBAC management, and TOTP 2FA setup/disable controls.
 
 ---
 

@@ -83,3 +83,26 @@
 - **Acceptance Criteria:**
   - Raw database assertions prove zero plaintext passwords, emails, names, phone numbers, or street addresses in DB rows (`test_auth_and_isolation.py`).
   - Full backend pytest, TypeScript build, Vite production build, and Vitest suites pass cleanly after all changes.
+
+## Milestone 16: SHA-512 Upgrades, Notifications, 10–25d CRM, 15m Stock Locks, Coupons, 24h Cancel Lock & Multi-Admin (Completed)
+- **Phases 1 & 2 (Completed & Verified — 21 `pytest` tests passing):**
+  - `HMAC-SHA512 + Argon2id` password hashing, `128`-char `HMAC-SHA512` credential/username/mobile lookup hashes, `SHA-512` session/reset tokens, `Cache-Control: no-store` on private APIs, and `verify_webhook_signature()`.
+  - Alembic migration `0003_sha512_crm_coupons` adding `admin_users.username`, `admin_notifications`, `customer_notifications`, `crm_followups`, `inventory_reservations`, `coupons`, `coupon_redemptions`, `wishlist_items`, `customer_payment_preferences`, order delivery dates, granular tracking stages (`Packing`, `Near Your Location`, `Delivered`), GPS snapshots, and product discount/cost fields.
+  - Admin credential changes + multi-admin management, Dashboard Profit/Loss P&L metrics, 15-minute concurrent low-stock hold APIs, 24-hour customer cancellation lock, single-use & member-limited lucky `10%–15%` coupons, GPS/PIN validation, wishlist, payment preferences, and `Buy Again`.
+- **Phase 3 (Completed — Admin Console UI):**
+  - Header Notification Bell + browser desktop system alerts, optional `ntfy` mobile push & SMTP/support config, 10–25d CRM follow-up workspace, Order Confirm with expected delivery date + tracking stage/location editor, `/admin/coupons` & Product discount/cost fields, P&L KPI strip, Admin login by username or email, and Admin Team & Credentials management.
+- **Phase 4 (Completed — Customer Storefront & Checkout UI):**
+  - Welcome Onboarding banner, Deals & Offers, Buy Again, Wishlist, My Account tabs (Orders, Notifications, Wishlist, Profile, Addresses, Payment Preferences, Change Password), Checkout 15-min countdown hold & GPS/PIN location verification, Festival/Lucky Coupon application, visible `Cancel Locked` button after 24h, `/refund-policy`, Cookie Consent banner, encrypted `secureCache.ts`, and friendly HTTP status guidance (`httpStatus.ts`).
+- **Phase 5 (Completed — Nginx Gateway, Security/SEO Audit & Final Verification):**
+  - `deploy/nginx/karnatik-organics.conf` updated with `karnatik_api_pool` upstream load balancing, `Permissions-Policy: geolocation=(self)`, ETag/`304` static caching + private API no-cache guarantees, and HTTPS `443` / `308` redirect template.
+  - Full codebase route, secret, source-map, dependency, SEO, and automated backend (`pytest`) + frontend (`tsc -b`, `vite build`, `vitest`) verification pass.
+
+## Milestone 17: Post-Release UI Polish, Dashboard Admin Access & Commercial Handover (Completed)
+- **Dark-Mode Hero Backdrop Visibility:** Refined `HomePage.tsx` dark-mode opacity/brightness/contrast filters, dark forest gradient scrim, warm collection frame, and corner leaf accents so botanical imagery stays crisp in both Light and Dark themes.
+- **Dashboard Admin Credentials & `5–6+` Multi-Admin Management (`AdminAccessManager`):** Added direct **Change My Admin Username & Password** and **Super Admin-Only Create & Maintain Admin Accounts (`5–6+` Team Seats)** cards directly onto `/admin/dashboard` alongside `/admin/settings`, added `username` editing in `PATCH /api/v1/admin/users/{id}`, and ensured `seed.py` persists `username_hash` on bootstrap super-admin accounts.
+- **Commercial Valuation & INR Payment Agreement Package:** Authored editable `docs/PROJECT-PAYMENT-AGREEMENT.md` and formatted `docs/Karnatik-Organics-Valuation-And-Agreement.docx` with verified repository metrics, INR pricing benchmarks, module breakdown, IP transfer rules, and milestone receipt ledger.
+
+## Milestone 18: Super-Admin Investments, Guarded Reset, Delivery OTP, Timed Offers & Dual SQL (In Progress / Verified Core)
+- **Alembic `0004_invest_otp_offer` & 3-Tier RBAC Lockdown:** Restricted `reports.read`, `investments.manage`, `data.reset`, and `delivery.otp_override` exclusively to `super_admin`; added `investment_records`, `orders.delivery_otp_*` / `assigned_delivery_user_id`, and `store_settings.promo_offer_*`.
+- **Storefront & Admin UI:** Added timed Top Offer announcement bar (`promo_offer_percent`, `promo_offer_code`, countdown), `Verified Purchase` review badge, Customer 6-digit Delivery OTP cards & print summary, Delivery Person OTP completion flow, Super-Admin Soap Investment vs Sales ledger, and password/TOTP-guarded Reset / Factory Wipe.
+- **Database Scripts & Exports:** Added standalone phpMyAdmin `deploy/sql/karnatik_organics_mysql.sql`, standalone SQLite `deploy/sql/karnatik_organics_sqlite.sql` via `export_mysql_schema.py`, and single-command `init_local_sqlite.py`.

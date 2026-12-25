@@ -1,5 +1,6 @@
 """Customer checkout, order history, order tracking, and cancellation endpoints."""
 
+import re
 from decimal import Decimal
 from typing import List
 
@@ -10,25 +11,50 @@ from sqlalchemy.orm import Session, joinedload
 from app.api.deps import get_current_customer, require_csrf
 from app.core.database import get_db
 from app.core.rate_limit import get_client_ip, rate_limiter
-from app.models.order import Order, OrderItem
+from app.models.order import InventoryReservation, Order, OrderItem
 from app.models.user import User
 from app.schemas.order import (
     CancelOrderIn,
     CheckoutIn,
+    CouponValidateIn,
+    CouponValidateOut,
+    LocationVerifyIn,
+    LocationVerifyOut,
     OrderDetailOut,
     OrderItemOut,
     OrderStatusHistoryOut,
     OrderSummaryOut,
     PaymentOut,
+    ReservationHoldOut,
 )
-from app.services.order_service import cancel_order_transaction, place_order_transaction
-from app.services.report_service import order_to_summary
+from app.services.coupon_service import validate_coupon_for_user
+from app.services.order_service import (
+    build_cart_response,
+    calculate_shipping,
+    cancel_order_transaction,
+    get_store_settings,
+    place_order_transaction,
+    reserve_checkout_stock,
+    validate_gps_coordinates_if_provided,
+)
+from app.services.report_service import compute_cancel_state, order_to_summary
 
 router = APIRouter(tags=["orders"])
+_PIN_RE = re.compile(r"^[1-9]\d{5}$")
 
 
-def serialize_order_detail(order: Order) -> OrderDetailOut:
+def serialize_order_detail(
+    order: Order, *, include_customer_otp: bool = False
+) -> OrderDetailOut:
     item_count = sum(i.quantity for i in order.items)
+    can_cancel, cancel_reason, window_end = compute_cancel_state(order)
+    customer_otp = None
+    if (
+        include_customer_otp
+        and order.delivery_otp_encrypted
+        and order.status not in ("delivered", "cancelled")
+    ):
+        customer_otp = order.delivery_otp_encrypted
     return OrderDetailOut(
         id=order.id,
         order_number=order.order_number,
@@ -36,12 +62,33 @@ def serialize_order_detail(order: Order) -> OrderDetailOut:
         customer_email_snapshot=order.customer_email_snapshot,
         customer_mobile_snapshot=order.customer_mobile_snapshot,
         subtotal_inr=Decimal(order.subtotal_inr),
+        discount_inr=Decimal(order.discount_inr or 0),
+        coupon_code=order.coupon_code,
+        coupon_discount_percent=(
+            Decimal(order.coupon_discount_percent) if order.coupon_discount_percent is not None else None
+        ),
         shipping_charge_inr=Decimal(order.shipping_charge_inr),
         total_inr=Decimal(order.total_inr),
         status=order.status,
+        tracking_stage=order.tracking_stage or order.status,
+        tracking_location=order.tracking_location,
+        expected_delivery_date=order.expected_delivery_date,
+        confirmed_at=order.confirmed_at,
+        delivered_at=order.delivered_at,
+        gps_verified=bool(order.gps_verified),
+        assigned_delivery_user_id=order.assigned_delivery_user_id,
+        delivery_otp_ready=bool(order.delivery_otp_hash),
+        delivery_otp_verified_at=order.delivery_otp_verified_at,
+        delivery_override_reason=order.delivery_override_reason,
+        customer_delivery_otp=customer_otp,
+        gps_latitude=Decimal(order.gps_latitude) if order.gps_latitude is not None else None,
+        gps_longitude=Decimal(order.gps_longitude) if order.gps_longitude is not None else None,
         payment_method=order.payment_method,
         payment_status=order.payment_status,
         item_count=item_count,
+        can_cancel=can_cancel,
+        cancel_locked_reason=cancel_reason,
+        cancel_window_expires_at=window_end,
         created_at=order.created_at,
         updated_at=order.updated_at,
         shipping_address_snapshot=order.shipping_address_snapshot,
@@ -53,6 +100,9 @@ def serialize_order_detail(order: Order) -> OrderDetailOut:
                 product_id=i.product_id,
                 product_name_snapshot=i.product_name_snapshot,
                 weight_grams_snapshot=i.weight_grams_snapshot,
+                original_unit_price_inr=(
+                    Decimal(i.original_unit_price_inr) if i.original_unit_price_inr is not None else None
+                ),
                 unit_price_inr=Decimal(i.unit_price_inr),
                 quantity=i.quantity,
                 line_total_inr=Decimal(i.line_total_inr),
@@ -76,10 +126,109 @@ def serialize_order_detail(order: Order) -> OrderDetailOut:
                 id=h.id,
                 status=h.status,
                 note=h.note,
+                location=h.location,
                 created_at=h.created_at,
             )
             for h in order.status_history
         ],
+    )
+
+
+@router.post("/checkout/reserve", response_model=ReservationHoldOut, dependencies=[Depends(require_csrf)])
+def reserve_checkout_inventory(
+    customer: User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+) -> ReservationHoldOut:
+    """Create a 10-15 minute exclusive low-stock reservation hold for active checkout."""
+    hold_minutes, expires_at, items_summary = reserve_checkout_stock(db, customer)
+    return ReservationHoldOut(
+        hold_minutes=hold_minutes,
+        expires_at=expires_at,
+        reserved_items=items_summary,
+    )
+
+
+@router.delete("/checkout/reserve", dependencies=[Depends(require_csrf)])
+def release_checkout_inventory(
+    customer: User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Release any active checkout stock reservation owned by the current customer."""
+    for res in db.execute(
+        select(InventoryReservation).where(
+            InventoryReservation.user_id == customer.id,
+            InventoryReservation.status == "active",
+        )
+    ).scalars():
+        res.status = "released"
+    db.commit()
+    return {"message": "Checkout hold released."}
+
+
+@router.post("/checkout/apply-coupon", response_model=CouponValidateOut, dependencies=[Depends(require_csrf)])
+def apply_checkout_coupon(
+    payload: CouponValidateIn,
+    customer: User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+) -> CouponValidateOut:
+    """Validate and preview a single-use, member-limited, or lucky 10-15% coupon on current cart."""
+    cart = build_cart_response(db, customer.id)
+    if cart.item_count <= 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Your cart is empty.")
+    coupon, applied_pct, discount_inr, slots_remaining = validate_coupon_for_user(
+        db, payload.code, customer.id, cart.subtotal_inr, lock_for_update=False
+    )
+    store_settings = get_store_settings(db)
+    discounted_sub = max(Decimal("0.00"), cart.subtotal_inr - discount_inr).quantize(Decimal("0.01"))
+    shipping = calculate_shipping(discounted_sub, store_settings).quantize(Decimal("0.01"))
+    total = (discounted_sub + shipping).quantize(Decimal("0.01"))
+    return CouponValidateOut(
+        code=coupon.code,
+        description=coupon.description,
+        discount_mode=coupon.discount_mode,
+        applied_percent=applied_pct,
+        discount_inr=discount_inr,
+        subtotal_inr=cart.subtotal_inr,
+        shipping_charge_inr=shipping,
+        total_inr=total,
+        slots_remaining=slots_remaining,
+    )
+
+
+@router.post("/checkout/verify-location", response_model=LocationVerifyOut, dependencies=[Depends(require_csrf)])
+def verify_delivery_location(
+    payload: LocationVerifyIn,
+    _customer: User = Depends(get_current_customer),
+) -> LocationVerifyOut:
+    """Verify Indian PIN code and optional browser GPS coordinates for serviceability."""
+    pin = payload.postal_code.strip()
+    if not _PIN_RE.match(pin):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Enter a valid 6-digit Indian PIN code.",
+        )
+
+    gps_ok = payload.gps_latitude is not None and payload.gps_longitude is not None
+    if payload.gps_latitude is not None or payload.gps_longitude is not None:
+        validate_gps_coordinates_if_provided(payload.gps_latitude, payload.gps_longitude, True)
+
+    is_karnataka_pin = pin.startswith(("56", "57", "58", "59"))
+    region_label = "Karnataka (Priority Local Dispatch)" if is_karnataka_pin else f"India ({payload.state})"
+    if gps_ok:
+        lat = float(payload.gps_latitude)  # type: ignore[arg-type]
+        lon = float(payload.gps_longitude)  # type: ignore[arg-type]
+        in_karnataka_gps = 11.5 <= lat <= 18.6 and 74.0 <= lon <= 78.6
+        if in_karnataka_gps:
+            region_label = "Karnataka GPS Verified"
+        msg = f"Location verified ({region_label}, PIN {pin}). Ready for order placement."
+    else:
+        msg = f"PIN {pin} verified for {region_label}."
+
+    return LocationVerifyOut(
+        serviceable=True,
+        gps_verified=gps_ok,
+        region_label=region_label,
+        message=msg,
     )
 
 
@@ -111,7 +260,7 @@ def checkout_order(
         .unique()
         .scalar_one()
     )
-    return serialize_order_detail(loaded)
+    return serialize_order_detail(loaded, include_customer_otp=True)
 
 
 @router.get("/orders", response_model=List[OrderSummaryOut])
@@ -133,7 +282,7 @@ def list_my_orders(
             .group_by(OrderItem.order_id)
         )
     }
-    return [order_to_summary(o, counts.get(o.id, 0)) for o in orders]
+    return [order_to_summary(o, counts.get(o.id, 0), include_customer_otp=True) for o in orders]
 
 
 @router.get("/orders/{order_number}", response_model=OrderDetailOut)
@@ -158,7 +307,7 @@ def get_my_order_detail(
     )
     if not order:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found.")
-    return serialize_order_detail(order)
+    return serialize_order_detail(order, include_customer_otp=True)
 
 
 @router.post("/orders/{order_number}/cancel", response_model=OrderDetailOut, dependencies=[Depends(require_csrf)])

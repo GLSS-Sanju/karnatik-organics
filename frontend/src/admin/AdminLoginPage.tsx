@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Lock } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { SEOHead } from '../components/SEOHead';
 import { useAdminAuth } from '../context/AdminAuthContext';
@@ -58,8 +58,17 @@ export function AdminLoginPage() {
       />
       <div className="flex min-h-screen items-center justify-center bg-[var(--bg-primary)] px-4">
         <div className="card-surface w-full max-w-md p-6 sm:p-8">
-          <div className="flex items-center gap-2.5 text-[var(--brand-primary)]">
-            <Lock className="h-6 w-6" />
+          <div className="flex items-center gap-3 text-[var(--brand-primary)]">
+            <picture className="h-11 w-11 shrink-0">
+              <source srcSet="/images/brand/logo.webp" type="image/webp" />
+              <img
+                src="/images/brand/logo.png"
+                alt="Karnatik Organics logo"
+                width={44}
+                height={44}
+                className="h-11 w-11 rounded-full object-contain shadow-sm ring-1 ring-[var(--border-subtle)]"
+              />
+            </picture>
             <h1 className="text-2xl font-bold text-[var(--text-primary)]">
               Administrator Console
             </h1>
@@ -77,11 +86,13 @@ export function AdminLoginPage() {
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             <div>
               <label htmlFor="adm-email" className="block text-xs font-semibold">
-                Administrator Email
+                Administrator Username or Email
               </label>
               <input
                 id="adm-email"
-                type="email"
+                type="text"
+                autoComplete="username"
+                placeholder="admin or owner@karnatikorganics.in"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}

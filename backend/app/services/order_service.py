@@ -2,9 +2,9 @@
 
 import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -17,6 +17,8 @@ from app.models.order import (
     Address,
     Cart,
     CartItem,
+    CouponRedemption,
+    InventoryReservation,
     Order,
     OrderItem,
     OrderStatusHistory,
@@ -25,6 +27,8 @@ from app.models.order import (
 from app.models.product import Inventory, InventoryTransaction, Product
 from app.models.user import CustomerProfile, User
 from app.schemas.order import CartItemOut, CartOut, CheckoutIn
+from app.services.coupon_service import validate_coupon_for_user
+from app.services.notification_service import create_order_placed_notification, ensure_utc
 
 ALLOWED_ADMIN_TRANSITIONS: Dict[str, List[str]] = {
     "order_placed": ["order_confirmed", "cancelled"],
@@ -68,9 +72,76 @@ def get_or_create_cart(db: Session, user_id: uuid.UUID) -> Cart:
     return cart
 
 
+def expire_stale_reservations(db: Session) -> None:
+    """Mark expired inventory checkout holds as expired."""
+    now = utcnow()
+    rows = db.execute(
+        select(InventoryReservation).where(InventoryReservation.status == "active")
+    ).scalars().all()
+    for res in rows:
+        if ensure_utc(res.expires_at) <= now:
+            res.status = "expired"
+
+
+def get_other_reservations_map(
+    db: Session, product_ids: List[uuid.UUID], exclude_user_id: uuid.UUID
+) -> Tuple[Dict[uuid.UUID, int], Dict[uuid.UUID, datetime]]:
+    """Return active unexpired stock holds held by other shoppers per product."""
+    if not product_ids:
+        return {}, {}
+    now = utcnow()
+    rows = db.execute(
+        select(InventoryReservation).where(
+            InventoryReservation.product_id.in_(product_ids),
+            InventoryReservation.status == "active",
+            InventoryReservation.user_id != exclude_user_id,
+        )
+    ).scalars().all()
+    qty_map: Dict[uuid.UUID, int] = {}
+    exp_map: Dict[uuid.UUID, datetime] = {}
+    for res in rows:
+        exp = ensure_utc(res.expires_at)
+        if exp <= now:
+            res.status = "expired"
+            continue
+        qty_map[res.product_id] = qty_map.get(res.product_id, 0) + res.quantity
+        prev_exp = exp_map.get(res.product_id)
+        if prev_exp is None or exp < prev_exp:
+            exp_map[res.product_id] = exp
+    return qty_map, exp_map
+
+
+def validate_gps_coordinates_if_provided(
+    gps_latitude: Optional[Decimal],
+    gps_longitude: Optional[Decimal],
+    gps_verified: bool,
+) -> None:
+    """Ensure GPS coordinates, when verified or supplied, fall within serviceable Indian bounds."""
+    if gps_latitude is None and gps_longitude is None:
+        if gps_verified:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="GPS verification flagged without coordinates.",
+            )
+        return
+    if gps_latitude is None or gps_longitude is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Both GPS latitude and longitude are required.",
+        )
+    lat = float(gps_latitude)
+    lon = float(gps_longitude)
+    if not (6.0 <= lat <= 38.0 and 67.0 <= lon <= 98.0):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Entered GPS coordinates appear outside our India delivery service area.",
+        )
+
+
 def build_cart_response(db: Session, user_id: uuid.UUID) -> CartOut:
-    """Build server-priced cart summary validated against current active products and stock."""
+    """Build server-priced cart summary validated against current active products, stock, and holds."""
     cart = get_or_create_cart(db, user_id)
+    expire_stale_reservations(db)
     stmt = (
         select(CartItem)
         .options(
@@ -82,6 +153,19 @@ def build_cart_response(db: Session, user_id: uuid.UUID) -> CartOut:
     rows = db.execute(stmt).unique().scalars().all()
     store_settings = get_store_settings(db)
 
+    pids = [r.product_id for r in rows]
+    other_qty_map, _ = get_other_reservations_map(db, pids, user_id)
+
+    own_active = db.execute(
+        select(InventoryReservation).where(
+            InventoryReservation.user_id == user_id,
+            InventoryReservation.status == "active",
+        )
+    ).scalars().all()
+    now = utcnow()
+    own_expiries = [ensure_utc(r.expires_at) for r in own_active if ensure_utc(r.expires_at) > now]
+    active_hold_expires_at = min(own_expiries) if own_expiries else None
+
     items_out: List[CartItemOut] = []
     subtotal = Decimal("0.00")
     item_count = 0
@@ -92,8 +176,12 @@ def build_cart_response(db: Session, user_id: uuid.UUID) -> CartOut:
             continue
         inv = product.inventory
         available = inv.available_quantity if inv else 0
+        reserved_others = other_qty_map.get(product.id, 0)
+        effective_avail = max(0, available - reserved_others)
         stock_status = inv.stock_status if inv else "out_of_stock"
-        unit_price = Decimal(product.price_inr)
+        orig_price = Decimal(product.price_inr).quantize(Decimal("0.01"))
+        disc_pct = Decimal(product.discount_percent or 0).quantize(Decimal("0.01"))
+        unit_price = product.effective_price_inr
         line_total = (unit_price * row.quantity).quantize(Decimal("0.01"))
         subtotal += line_total
         item_count += row.quantity
@@ -109,10 +197,14 @@ def build_cart_response(db: Session, user_id: uuid.UUID) -> CartOut:
                 slug=product.slug,
                 name=product.name,
                 weight_grams=product.weight_grams,
+                original_unit_price_inr=orig_price,
+                discount_percent=disc_pct,
                 unit_price_inr=unit_price,
                 quantity=row.quantity,
                 line_total_inr=line_total,
                 available_quantity=available,
+                effective_available_quantity=effective_avail,
+                reserved_by_others=reserved_others,
                 stock_status=stock_status,
                 primary_image=primary_img,
             )
@@ -130,7 +222,103 @@ def build_cart_response(db: Session, user_id: uuid.UUID) -> CartOut:
             Decimal("0.01")
         ),
         total_inr=total,
+        active_hold_expires_at=active_hold_expires_at,
     )
+
+
+def reserve_checkout_stock(
+    db: Session, customer: User
+) -> Tuple[int, datetime, List[Dict[str, Any]]]:
+    """Grant the customer an exclusive 10-15 minute stock hold or block concurrent buyers."""
+    store_settings = get_store_settings(db)
+    hold_minutes = max(5, min(60, int(store_settings.reservation_hold_minutes or 15)))
+
+    cart = get_or_create_cart(db, customer.id)
+    cart_items = db.execute(
+        select(CartItem).where(CartItem.cart_id == cart.id).order_by(CartItem.product_id)
+    ).scalars().all()
+    if not cart_items:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Your shopping cart is empty.",
+        )
+
+    product_ids = sorted({ci.product_id for ci in cart_items})
+    products_by_id = {
+        p.id: p for p in db.execute(select(Product).where(Product.id.in_(product_ids))).scalars().all()
+    }
+    inventories_by_pid = {
+        inv.product_id: inv
+        for inv in db.execute(
+            select(Inventory)
+            .where(Inventory.product_id.in_(product_ids))
+            .order_by(Inventory.product_id)
+            .with_for_update()
+        ).scalars().all()
+    }
+
+    expire_stale_reservations(db)
+    # Release current user's old active holds so we issue a clean window for current cart
+    for old_res in db.execute(
+        select(InventoryReservation).where(
+            InventoryReservation.user_id == customer.id,
+            InventoryReservation.status == "active",
+        )
+    ).scalars():
+        old_res.status = "released"
+
+    other_qty_map, other_exp_map = get_other_reservations_map(db, product_ids, customer.id)
+    now = utcnow()
+    expires_at = now + timedelta(minutes=hold_minutes)
+    reserved_summary: List[Dict[str, Any]] = []
+
+    for ci in cart_items:
+        product = products_by_id.get(ci.product_id)
+        inv = inventories_by_pid.get(ci.product_id)
+        if not product or not product.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="One or more items in your cart are unavailable.",
+            )
+        physical = inv.available_quantity if inv else 0
+        held_others = other_qty_map.get(ci.product_id, 0)
+        remaining_for_user = max(0, physical - held_others)
+        if physical < ci.quantity:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Insufficient stock for {product.name}. Only {physical} left.",
+            )
+        if remaining_for_user < ci.quantity:
+            next_free = other_exp_map.get(ci.product_id)
+            wait_secs = max(1, int((next_free - now).total_seconds())) if next_free else hold_minutes * 60
+            mins, secs = divmod(wait_secs, 60)
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"{product.name} is temporarily held by another shopper at checkout. "
+                    f"Please retry in {mins}m {secs}s if their order is not completed."
+                ),
+            )
+
+        db.add(
+            InventoryReservation(
+                user_id=customer.id,
+                product_id=ci.product_id,
+                quantity=ci.quantity,
+                status="active",
+                expires_at=expires_at,
+            )
+        )
+        reserved_summary.append(
+            {
+                "product_id": str(ci.product_id),
+                "product_name": product.name,
+                "quantity": ci.quantity,
+            }
+        )
+
+    db.commit()
+    return hold_minutes, expires_at, reserved_summary
 
 
 def _generate_order_number() -> str:
@@ -237,6 +425,9 @@ def place_order_transaction(
         )
 
     # Deterministic sorted product IDs prevent concurrent lock deadlocks
+    validate_gps_coordinates_if_provided(
+        payload.gps_latitude, payload.gps_longitude, payload.gps_verified
+    )
     product_ids = sorted({item.product_id for item in cart_items})
     products_by_id = {
         p.id: p
@@ -254,6 +445,9 @@ def place_order_transaction(
         .all()
     }
 
+    expire_stale_reservations(db)
+    other_qty_map, other_exp_map = get_other_reservations_map(db, product_ids, customer.id)
+
     profile = db.execute(
         select(CustomerProfile).where(CustomerProfile.user_id == customer.id)
     ).scalar_one_or_none()
@@ -264,7 +458,7 @@ def place_order_transaction(
         )
 
     subtotal = Decimal("0.00")
-    order_items_to_create: List[Tuple[Product, Inventory, int, Decimal, Decimal]] = []
+    order_items_to_create: List[Tuple[Product, Inventory, int, Decimal, Decimal, Decimal]] = []
 
     for ci in cart_items:
         product = products_by_id.get(ci.product_id)
@@ -274,20 +468,43 @@ def place_order_transaction(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="One or more items in your cart are no longer available.",
             )
-        if not inv or inv.available_quantity < ci.quantity:
-            avail = inv.available_quantity if inv else 0
+        physical = inv.available_quantity if inv else 0
+        held_others = other_qty_map.get(ci.product_id, 0)
+        remaining_for_user = max(0, physical - held_others)
+        if not inv or physical < ci.quantity:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Insufficient stock for {product.name}. Only {avail} left.",
+                detail=f"Insufficient stock for {product.name}. Only {physical} left.",
+            )
+        if remaining_for_user < ci.quantity:
+            next_free = other_exp_map.get(ci.product_id)
+            wait_secs = max(1, int((next_free - utcnow()).total_seconds())) if next_free else 900
+            mins, secs = divmod(wait_secs, 60)
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"{product.name} is temporarily locked by another shopper's active checkout. "
+                    f"Try again in {mins}m {secs}s if uncompleted."
+                ),
             )
 
-        unit_price = Decimal(product.price_inr).quantize(Decimal("0.01"))
+        orig_price = Decimal(product.price_inr).quantize(Decimal("0.01"))
+        unit_price = product.effective_price_inr
         line_total = (unit_price * ci.quantity).quantize(Decimal("0.01"))
         subtotal += line_total
-        order_items_to_create.append((product, inv, ci.quantity, unit_price, line_total))
+        order_items_to_create.append((product, inv, ci.quantity, orig_price, unit_price, line_total))
 
-    shipping_charge = calculate_shipping(subtotal, store_settings).quantize(Decimal("0.01"))
-    total_amount = (subtotal + shipping_charge).quantize(Decimal("0.01"))
+    coupon_obj = None
+    applied_coupon_pct: Optional[Decimal] = None
+    discount_inr = Decimal("0.00")
+    if payload.coupon_code:
+        coupon_obj, applied_coupon_pct, discount_inr, _ = validate_coupon_for_user(
+            db, payload.coupon_code, customer.id, subtotal, lock_for_update=True
+        )
+
+    discounted_subtotal = max(Decimal("0.00"), subtotal - discount_inr).quantize(Decimal("0.01"))
+    shipping_charge = calculate_shipping(discounted_subtotal, store_settings).quantize(Decimal("0.01"))
+    total_amount = (discounted_subtotal + shipping_charge).quantize(Decimal("0.01"))
 
     if payload.payment_method == "cod":
         initial_payment_status = "pending_collection"
@@ -304,9 +521,17 @@ def place_order_transaction(
         customer_mobile_snapshot=profile.mobile_number,
         shipping_address_snapshot=shipping_snapshot,
         subtotal_inr=subtotal.quantize(Decimal("0.01")),
+        discount_inr=discount_inr,
+        coupon_code=coupon_obj.code if coupon_obj else None,
+        coupon_discount_percent=applied_coupon_pct,
         shipping_charge_inr=shipping_charge,
         total_inr=total_amount,
         status="order_placed",
+        tracking_stage="order_placed",
+        tracking_location="Order Received",
+        gps_latitude=payload.gps_latitude,
+        gps_longitude=payload.gps_longitude,
+        gps_verified=payload.gps_verified,
         payment_method=payload.payment_method,
         payment_status=initial_payment_status,
         customer_notes=payload.customer_notes,
@@ -314,20 +539,23 @@ def place_order_transaction(
     db.add(order)
     db.flush()
 
-    for product, inv, qty, unit_price, line_total in order_items_to_create:
+    created_order_items: List[OrderItem] = []
+    for product, inv, qty, orig_price, unit_price, line_total in order_items_to_create:
         inv.available_quantity -= qty
         inv.updated_at = utcnow()
-        db.add(
-            OrderItem(
-                order_id=order.id,
-                product_id=product.id,
-                product_name_snapshot=product.name,
-                weight_grams_snapshot=product.weight_grams,
-                unit_price_inr=unit_price,
-                quantity=qty,
-                line_total_inr=line_total,
-            )
+        oi = OrderItem(
+            order_id=order.id,
+            product_id=product.id,
+            product_name_snapshot=product.name,
+            weight_grams_snapshot=product.weight_grams,
+            original_unit_price_inr=orig_price,
+            unit_price_inr=unit_price,
+            unit_cost_inr=Decimal(product.cost_price_inr or 0).quantize(Decimal("0.01")),
+            quantity=qty,
+            line_total_inr=line_total,
         )
+        db.add(oi)
+        created_order_items.append(oi)
         db.add(
             InventoryTransaction(
                 product_id=product.id,
@@ -339,6 +567,27 @@ def place_order_transaction(
                 note=f"Order {order.order_number}",
             )
         )
+
+    if coupon_obj and applied_coupon_pct is not None:
+        coupon_obj.redemptions_count += 1
+        db.add(
+            CouponRedemption(
+                coupon_id=coupon_obj.id,
+                user_id=customer.id,
+                order_id=order.id,
+                applied_percent=applied_coupon_pct,
+                discount_inr=discount_inr,
+            )
+        )
+
+    # Convert active stock holds owned by this customer
+    for own_res in db.execute(
+        select(InventoryReservation).where(
+            InventoryReservation.user_id == customer.id,
+            InventoryReservation.status == "active",
+        )
+    ).scalars():
+        own_res.status = "converted"
 
     db.add(
         Payment(
@@ -354,9 +603,12 @@ def place_order_transaction(
             order_id=order.id,
             status="order_placed",
             note="Order placed successfully.",
+            location="Order Received",
             changed_by_user_id=customer.id,
         )
     )
+
+    create_order_placed_notification(db, order, created_order_items, store_settings)
 
     # Clear cart inside the same atomic transaction
     for ci in cart_items:
@@ -385,6 +637,13 @@ def cancel_order_transaction(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Order cannot be cancelled when status is '{order.status}'.",
         )
+    if not is_admin:
+        window_end = ensure_utc(order.created_at) + timedelta(hours=24)
+        if utcnow() > window_end:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="24-hour cancellation window has expired. Order cancellation is locked.",
+            )
 
     items = db.execute(select(OrderItem).where(OrderItem.order_id == order.id)).scalars().all()
     product_ids = sorted({item.product_id for item in items})

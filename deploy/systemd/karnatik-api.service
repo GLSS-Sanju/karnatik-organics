@@ -13,10 +13,15 @@ ExecStart=/opt/karnatik-organics/backend/.venv/bin/gunicorn app.main:app \
     --workers 3 \
     --worker-class uvicorn.workers.UvicornWorker \
     --bind 127.0.0.1:8000 \
+    --timeout 35 \
+    --graceful-timeout 15 \
+    --max-requests 1000 \
+    --max-requests-jitter 100 \
     --access-logfile - \
     --error-logfile -
 Restart=always
-RestartSec=5
+RestartSec=3
+MemoryMax=2G
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

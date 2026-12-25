@@ -3,6 +3,12 @@
 backend/.env
 frontend/.env
 *.local
+Untitled-*.txt
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
 
 # Python
 __pycache__/
@@ -23,8 +29,11 @@ npm-debug.log*
 # Local uploaded media and backups (keep directory placeholders only)
 storage/products/*
 !storage/products/.gitkeep
+storage/home/*
+!storage/home/.gitkeep
 storage/backups/*
 !storage/backups/.gitkeep
+backend/storage/
 
 # OS / IDE
 .DS_Store

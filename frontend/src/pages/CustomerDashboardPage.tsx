@@ -1,24 +1,62 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronRight, KeyRound, LogOut, MapPin, Package, Plus, Trash2, User as UserIcon } from 'lucide-react';
+import {
+  Bell,
+  Calendar,
+  ChevronRight,
+  CreditCard,
+  Heart,
+  KeyRound,
+  Lock,
+  LogOut,
+  MapPin,
+  Package,
+  Plus,
+  ShieldCheck,
+  ShoppingBag,
+  Trash2,
+  User as UserIcon,
+} from 'lucide-react';
 import { apiFetch, formatInr } from '../api/client';
 import { CustomerLoginCard } from '../components/CustomerLoginCard';
 import { OrderStatusBadge } from '../components/OrderStatusBadge';
 import { SEOHead } from '../components/SEOHead';
 import { useCustomerAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
-import type { Address, CustomerUser, OrderSummary } from '../types';
+import type {
+  Address,
+  CustomerNotification,
+  CustomerPaymentPref,
+  CustomerUser,
+  OrderSummary,
+  WishlistItem,
+} from '../types';
 
-type Tab = 'orders' | 'profile' | 'addresses' | 'security';
+type Tab =
+  | 'orders'
+  | 'notifications'
+  | 'wishlist'
+  | 'profile'
+  | 'addresses'
+  | 'payments'
+  | 'security';
 
 export function CustomerDashboardPage() {
   const { customer, loading: authLoading, setCustomer, logoutCustomer } = useCustomerAuth();
+  const { addToCart } = useCart();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
   const [tab, setTab] = useState<Tab>('orders');
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [addresses, setAddresses] = useState<Address[]>([]);
+  const [notifications, setNotifications] = useState<CustomerNotification[]>([]);
+  const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
+  const [preferredMethod, setPreferredMethod] = useState<'cod' | 'upi_manual'>('cod');
+  const [savedUpiVpa, setSavedUpiVpa] = useState('');
+  const [prefBusy, setPrefBusy] = useState(false);
+  const [notifBusy, setNotifBusy] = useState(false);
 
   // Profile form
   const [fullName, setFullName] = useState('');
@@ -48,12 +86,21 @@ export function CustomerDashboardPage() {
     setMobile(customer.mobile_number);
     setRecipientName(customer.full_name);
     setAddrMobile(customer.mobile_number);
-    const [ordRows, addrRows] = await Promise.all([
-      apiFetch<OrderSummary[]>('/api/v1/orders'),
-      apiFetch<Address[]>('/api/v1/account/addresses'),
+    const [ordRows, addrRows, notifRows, wishRows, prefData] = await Promise.all([
+      apiFetch<OrderSummary[]>('/api/v1/orders').catch(() => []),
+      apiFetch<Address[]>('/api/v1/account/addresses').catch(() => []),
+      apiFetch<CustomerNotification[]>('/api/v1/account/notifications').catch(() => []),
+      apiFetch<WishlistItem[]>('/api/v1/account/wishlist').catch(() => []),
+      apiFetch<CustomerPaymentPref>('/api/v1/account/payment-preference').catch(() => null),
     ]);
-    setOrders(ordRows);
-    setAddresses(addrRows);
+    setOrders(Array.isArray(ordRows) ? ordRows : []);
+    setAddresses(Array.isArray(addrRows) ? addrRows : []);
+    setNotifications(Array.isArray(notifRows) ? notifRows : []);
+    setWishlist(Array.isArray(wishRows) ? wishRows : []);
+    if (prefData && typeof prefData === 'object') {
+      setPreferredMethod(prefData.preferred_method === 'upi_manual' ? 'upi_manual' : 'cod');
+      setSavedUpiVpa(prefData.saved_upi_vpa || '');
+    }
   };
 
   useEffect(() => {
@@ -151,6 +198,52 @@ export function CustomerDashboardPage() {
     }
   };
 
+  const handleSavePaymentPref = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPrefBusy(true);
+    try {
+      const updated = await apiFetch<CustomerPaymentPref>('/api/v1/account/payment-preference', {
+        method: 'PUT',
+        body: JSON.stringify({
+          preferred_method: preferredMethod,
+          saved_upi_vpa: savedUpiVpa.trim() || null,
+        }),
+      });
+      setPreferredMethod(updated.preferred_method === 'upi_manual' ? 'upi_manual' : 'cod');
+      setSavedUpiVpa(updated.saved_upi_vpa || '');
+      showToast('Payment preference saved.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to save payment preference.', 'error');
+    } finally {
+      setPrefBusy(false);
+    }
+  };
+
+  const handleMarkNotificationsRead = async () => {
+    setNotifBusy(true);
+    try {
+      await apiFetch('/api/v1/account/notifications/read-all', { method: 'POST' });
+      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      showToast('Notifications marked as read.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to update notifications.', 'error');
+    } finally {
+      setNotifBusy(false);
+    }
+  };
+
+  const handleRemoveWishlist = async (productId: string) => {
+    try {
+      await apiFetch(`/api/v1/account/wishlist/${productId}`, { method: 'DELETE' });
+      setWishlist((prev) => prev.filter((w) => w.product.id !== productId));
+      showToast('Removed from wishlist.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to update wishlist.', 'error');
+    }
+  };
+
+  const unreadNotifCount = notifications.filter((n) => !n.is_read).length;
+
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPassword !== confirmPassword) {
@@ -211,23 +304,49 @@ export function CustomerDashboardPage() {
         <div className="mt-8 grid gap-8 lg:grid-cols-4">
           <nav aria-label="Account sections" className="flex flex-col gap-1.5">
             {[
-              { id: 'orders' as Tab, label: 'My Orders', Icon: Package },
-              { id: 'profile' as Tab, label: 'Profile Details', Icon: UserIcon },
-              { id: 'addresses' as Tab, label: 'Saved Addresses', Icon: MapPin },
-              { id: 'security' as Tab, label: 'Change Password', Icon: KeyRound },
-            ].map(({ id, label, Icon }) => (
+              { id: 'orders' as Tab, label: 'My Orders', Icon: Package, badge: 0 },
+              {
+                id: 'notifications' as Tab,
+                label: 'Notifications',
+                Icon: Bell,
+                badge: unreadNotifCount,
+              },
+              { id: 'wishlist' as Tab, label: 'Wishlist', Icon: Heart, badge: wishlist.length },
+              { id: 'profile' as Tab, label: 'Profile Details', Icon: UserIcon, badge: 0 },
+              { id: 'addresses' as Tab, label: 'Saved Addresses', Icon: MapPin, badge: 0 },
+              {
+                id: 'payments' as Tab,
+                label: 'Payment Preferences',
+                Icon: CreditCard,
+                badge: 0,
+              },
+              { id: 'security' as Tab, label: 'Change Password', Icon: KeyRound, badge: 0 },
+            ].map(({ id, label, Icon, badge }) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={`flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-left text-sm font-semibold transition-colors ${
+                className={`flex items-center justify-between gap-2.5 rounded-xl px-4 py-2.5 text-left text-sm font-semibold transition-colors ${
                   tab === id
                     ? 'bg-[var(--brand-primary)] text-white dark:text-slate-950'
                     : 'hover:bg-[var(--bg-subtle)]'
                 }`}
               >
-                <Icon className="h-4 w-4" />
-                {label}
+                <span className="flex items-center gap-2.5">
+                  <Icon className="h-4 w-4" />
+                  {label}
+                </span>
+                {badge > 0 && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      tab === id
+                        ? 'bg-white/20 text-white'
+                        : 'bg-[var(--accent-pastel)] text-[var(--brand-primary)]'
+                    }`}
+                  >
+                    {badge}
+                  </span>
+                )}
               </button>
             ))}
           </nav>
@@ -256,11 +375,63 @@ export function CustomerDashboardPage() {
                           <span className="font-serif text-lg font-bold">{ord.order_number}</span>
                           <OrderStatusBadge status={ord.status} />
                           <OrderStatusBadge status={ord.payment_status} />
+                          {ord.can_cancel === false &&
+                            ord.status !== 'cancelled' &&
+                            ord.status !== 'delivered' && (
+                              <span
+                                title={
+                                  ord.cancel_locked_reason ||
+                                  '24-hour cancellation window closed.'
+                                }
+                                className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700"
+                              >
+                                <Lock className="h-3 w-3" />
+                                Cancel Locked
+                              </span>
+                            )}
                         </div>
                         <p className="mt-1 text-xs text-[var(--text-muted)]">
                           {new Date(ord.created_at).toLocaleString('en-IN')} • {ord.item_count} item(s) •{' '}
                           Total: <strong className="text-[var(--text-primary)]">{formatInr(ord.total_inr)}</strong>
                         </p>
+                        {(ord.expected_delivery_date || ord.tracking_location || ord.tracking_stage) && (
+                          <p className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-[var(--brand-primary)]">
+                            {ord.expected_delivery_date && (
+                              <span className="inline-flex items-center gap-1">
+                                <Calendar className="h-3 w-3" />
+                                Expected:{' '}
+                                {new Date(ord.expected_delivery_date).toLocaleDateString('en-IN', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric',
+                                })}
+                              </span>
+                            )}
+                            {ord.tracking_stage && <span>Stage: {ord.tracking_stage}</span>}
+                            {ord.tracking_location && <span>Location: {ord.tracking_location}</span>}
+                          </p>
+                        )}
+                        {ord.customer_delivery_otp &&
+                          ord.status !== 'delivered' &&
+                          ord.status !== 'cancelled' && (
+                            <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
+                              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span className="font-semibold">Delivery OTP:</span>
+                              <span className="font-mono text-sm font-bold tracking-widest">
+                                {ord.customer_delivery_otp}
+                              </span>
+                              <span className="text-[11px] opacity-80">
+                                (Share at doorstep on delivery)
+                              </span>
+                            </div>
+                          )}
+                        {ord.delivery_otp_verified_at && (
+                          <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            OTP Verified Delivery on{' '}
+                            {new Date(ord.delivery_otp_verified_at).toLocaleDateString('en-IN')}
+                          </p>
+                        )}
                       </div>
                       <div className="flex gap-2">
                         <Link
@@ -278,6 +449,125 @@ export function CustomerDashboardPage() {
                       </div>
                     </div>
                   ))
+                )}
+              </div>
+            )}
+
+            {tab === 'notifications' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-2xl font-bold">Order &amp; Delivery Notifications</h2>
+                  {unreadNotifCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => void handleMarkNotificationsRead()}
+                      disabled={notifBusy}
+                      className="btn-outline px-3 py-1.5 text-xs"
+                    >
+                      Mark All Read
+                    </button>
+                  )}
+                </div>
+                {notifications.length === 0 ? (
+                  <div className="card-surface p-8 text-center text-sm text-[var(--text-muted)]">
+                    No notifications yet. Order confirmation, delivery dates, and shipping stage
+                    updates will appear here.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {notifications.map((n) => (
+                      <div
+                        key={n.id}
+                        className={`card-surface p-4 text-sm ${
+                          !n.is_read ? 'border-[var(--brand-primary)] bg-[var(--accent-pastel)]/35' : ''
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-semibold">{n.title}</p>
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            {new Date(n.created_at).toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-[var(--text-muted)]">{n.message}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {tab === 'wishlist' && (
+              <div className="space-y-4">
+                <h2 className="text-2xl font-bold">Saved Wishlist</h2>
+                {wishlist.length === 0 ? (
+                  <div className="card-surface p-8 text-center">
+                    <p className="text-sm text-[var(--text-muted)]">
+                      Your wishlist is empty. Tap the heart icon on any soap to save it for later.
+                    </p>
+                    <Link to="/shop" className="btn-primary mt-4">
+                      Explore Soaps
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {wishlist.map(({ product }) => {
+                      const effPrice = product.effective_price_inr || product.price_inr;
+                      return (
+                        <div key={product.id} className="card-surface flex gap-4 p-4">
+                          <Link
+                            to={`/products/${product.slug}`}
+                            className="h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-[var(--bg-subtle)]"
+                          >
+                            {product.primary_image && (
+                              <img
+                                src={product.primary_image}
+                                alt={product.name}
+                                className="h-full w-full object-cover"
+                              />
+                            )}
+                          </Link>
+                          <div className="flex flex-1 flex-col justify-between text-sm">
+                            <div>
+                              <Link
+                                to={`/products/${product.slug}`}
+                                className="font-serif font-bold hover:text-[var(--brand-primary)]"
+                              >
+                                {product.name}
+                              </Link>
+                              <p className="mt-0.5 text-xs font-semibold text-[var(--brand-primary)]">
+                                {formatInr(effPrice)}
+                                {product.discount_percent &&
+                                  Number.parseFloat(product.discount_percent) > 0 && (
+                                    <span className="ml-1.5 text-[11px] font-normal text-[var(--text-muted)] line-through">
+                                      {formatInr(product.price_inr)}
+                                    </span>
+                                  )}
+                              </p>
+                            </div>
+                            <div className="mt-2 flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={product.stock_status === 'out_of_stock'}
+                                onClick={() => void addToCart(product, 1)}
+                                className="btn-primary px-3 py-1 text-xs"
+                              >
+                                <ShoppingBag className="h-3.5 w-3.5" />
+                                Add to Cart
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Remove from wishlist"
+                                onClick={() => void handleRemoveWishlist(product.id)}
+                                className="rounded p-1.5 text-[var(--status-danger)] hover:bg-red-50"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             )}
@@ -453,6 +743,65 @@ export function CustomerDashboardPage() {
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+
+            {tab === 'payments' && (
+              <div className="card-surface max-w-xl p-6">
+                <h2 className="text-2xl font-bold">Saved Payment Preferences</h2>
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                  Pre-select Cash on Delivery or UPI Transfer at checkout. We never collect or
+                  store credit/debit card numbers, CVV, or banking passwords.
+                </p>
+                <form onSubmit={handleSavePaymentPref} className="mt-5 space-y-4">
+                  <div className="space-y-2.5 text-sm">
+                    <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[var(--border-subtle)] p-3.5">
+                      <input
+                        type="radio"
+                        name="pref_method"
+                        checked={preferredMethod === 'cod'}
+                        onChange={() => setPreferredMethod('cod')}
+                      />
+                      <div>
+                        <p className="font-semibold">Cash on Delivery (COD)</p>
+                        <p className="text-xs text-[var(--text-muted)]">
+                          Pay with cash or UPI upon delivery.
+                        </p>
+                      </div>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[var(--border-subtle)] p-3.5">
+                      <input
+                        type="radio"
+                        name="pref_method"
+                        checked={preferredMethod === 'upi_manual'}
+                        onChange={() => setPreferredMethod('upi_manual')}
+                      />
+                      <div>
+                        <p className="font-semibold">Direct UPI Transfer</p>
+                        <p className="text-xs text-[var(--text-muted)]">
+                          Save your UPI ID (VPA) for faster checkout verification.
+                        </p>
+                      </div>
+                    </label>
+                  </div>
+                  <div>
+                    <label htmlFor="pref-upi" className="block text-xs font-semibold">
+                      Your UPI ID / VPA (Optional)
+                    </label>
+                    <input
+                      id="pref-upi"
+                      type="text"
+                      maxLength={80}
+                      placeholder="yourname@okaxis or mobile@ybl"
+                      value={savedUpiVpa}
+                      onChange={(e) => setSavedUpiVpa(e.target.value)}
+                      className="input-field mt-1"
+                    />
+                  </div>
+                  <button type="submit" disabled={prefBusy} className="btn-primary">
+                    {prefBusy ? 'Saving...' : 'Save Payment Preference'}
+                  </button>
+                </form>
               </div>
             )}
 

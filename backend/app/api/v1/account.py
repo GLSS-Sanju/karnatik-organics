@@ -5,13 +5,25 @@ from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_customer, require_csrf
+from app.api.v1.products import _to_product_summary
 from app.core.database import get_db, utcnow
-from app.models.order import Address
+from app.models.operations import CustomerNotification
+from app.models.order import Address, CustomerPaymentPreference, Order, OrderItem
+from app.models.product import Product, WishlistItem
 from app.models.user import CustomerProfile, User
-from app.schemas.auth import AddressIn, AddressOut, CustomerMeOut, CustomerProfileUpdate
+from app.schemas.admin import CustomerNotificationOut
+from app.schemas.auth import (
+    AddressIn,
+    AddressOut,
+    CustomerMeOut,
+    CustomerPaymentPrefIn,
+    CustomerPaymentPrefOut,
+    CustomerProfileUpdate,
+)
+from app.schemas.product import ProductSummaryOut, WishlistItemOut
 
 router = APIRouter(prefix="/account", tags=["customer-account"])
 
@@ -156,3 +168,192 @@ def delete_address(
     db.delete(addr)
     db.commit()
     return {"message": "Address deleted."}
+
+
+@router.get("/wishlist", response_model=List[WishlistItemOut])
+def get_wishlist(
+    customer: User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+) -> List[WishlistItemOut]:
+    rows = (
+        db.execute(
+            select(WishlistItem)
+            .options(
+                joinedload(WishlistItem.product).joinedload(Product.category),
+                joinedload(WishlistItem.product).joinedload(Product.images),
+                joinedload(WishlistItem.product).joinedload(Product.inventory),
+            )
+            .where(WishlistItem.user_id == customer.id)
+            .order_by(WishlistItem.created_at.desc())
+        )
+        .unique()
+        .scalars()
+        .all()
+    )
+    return [
+        WishlistItemOut(product=_to_product_summary(w.product), added_at=w.created_at)
+        for w in rows
+        if w.product and w.product.is_active
+    ]
+
+
+@router.post("/wishlist/{product_id}", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_csrf)])
+def add_to_wishlist(
+    product_id: uuid.UUID,
+    customer: User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+) -> dict:
+    prod = db.execute(
+        select(Product).where(Product.id == product_id, Product.is_active.is_(True))
+    ).scalar_one_or_none()
+    if not prod:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found.")
+    existing = db.execute(
+        select(WishlistItem).where(WishlistItem.user_id == customer.id, WishlistItem.product_id == product_id)
+    ).scalar_one_or_none()
+    if not existing:
+        db.add(WishlistItem(user_id=customer.id, product_id=product_id))
+        db.commit()
+    return {"message": "Saved to wishlist."}
+
+
+@router.delete("/wishlist/{product_id}", dependencies=[Depends(require_csrf)])
+def remove_from_wishlist(
+    product_id: uuid.UUID,
+    customer: User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+) -> dict:
+    existing = db.execute(
+        select(WishlistItem).where(WishlistItem.user_id == customer.id, WishlistItem.product_id == product_id)
+    ).scalar_one_or_none()
+    if existing:
+        db.delete(existing)
+        db.commit()
+    return {"message": "Removed from wishlist."}
+
+
+@router.get("/payment-preference", response_model=CustomerPaymentPrefOut)
+def get_payment_preference(
+    customer: User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+) -> CustomerPaymentPrefOut:
+    pref = db.execute(
+        select(CustomerPaymentPreference).where(CustomerPaymentPreference.user_id == customer.id)
+    ).scalar_one_or_none()
+    if not pref:
+        return CustomerPaymentPrefOut(preferred_method="cod", saved_upi_vpa=None, updated_at=None)
+    return CustomerPaymentPrefOut(
+        preferred_method=pref.preferred_method,
+        saved_upi_vpa=pref.saved_upi_vpa,
+        updated_at=pref.updated_at,
+    )
+
+
+@router.put("/payment-preference", response_model=CustomerPaymentPrefOut, dependencies=[Depends(require_csrf)])
+def update_payment_preference(
+    payload: CustomerPaymentPrefIn,
+    customer: User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+) -> CustomerPaymentPrefOut:
+    pref = db.execute(
+        select(CustomerPaymentPreference).where(CustomerPaymentPreference.user_id == customer.id)
+    ).scalar_one_or_none()
+    now = utcnow()
+    if not pref:
+        pref = CustomerPaymentPreference(
+            user_id=customer.id,
+            preferred_method=payload.preferred_method,
+            saved_upi_vpa=payload.saved_upi_vpa,
+            updated_at=now,
+        )
+        db.add(pref)
+    else:
+        pref.preferred_method = payload.preferred_method
+        pref.saved_upi_vpa = payload.saved_upi_vpa
+        pref.updated_at = now
+    db.commit()
+    db.refresh(pref)
+    return CustomerPaymentPrefOut(
+        preferred_method=pref.preferred_method,
+        saved_upi_vpa=pref.saved_upi_vpa,
+        updated_at=pref.updated_at,
+    )
+
+
+@router.get("/notifications", response_model=List[CustomerNotificationOut])
+def get_my_notifications(
+    customer: User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+) -> List[CustomerNotificationOut]:
+    rows = db.execute(
+        select(CustomerNotification)
+        .where(CustomerNotification.user_id == customer.id)
+        .order_by(CustomerNotification.created_at.desc())
+        .limit(50)
+    ).scalars().all()
+    return [
+        CustomerNotificationOut(
+            id=n.id,
+            order_id=n.order_id,
+            title=n.title,
+            message=n.message,
+            is_read=n.is_read,
+            created_at=n.created_at,
+        )
+        for n in rows
+    ]
+
+
+@router.post("/notifications/read-all", dependencies=[Depends(require_csrf)])
+def mark_my_notifications_read(
+    customer: User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+) -> dict:
+    for row in db.execute(
+        select(CustomerNotification).where(
+            CustomerNotification.user_id == customer.id,
+            CustomerNotification.is_read.is_(False),
+        )
+    ).scalars():
+        row.is_read = True
+    db.commit()
+    return {"message": "Notifications marked as read."}
+
+
+@router.get("/buy-again", response_model=List[ProductSummaryOut])
+def get_buy_again_products(
+    customer: User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+) -> List[ProductSummaryOut]:
+    """Return unique active soaps previously purchased by this customer."""
+    orders = db.execute(
+        select(Order.id)
+        .where(Order.user_id == customer.id, Order.status != "cancelled")
+        .order_by(Order.created_at.desc())
+    ).scalars().all()
+    if not orders:
+        return []
+    pids = list(
+        dict.fromkeys(
+            db.execute(
+                select(OrderItem.product_id).where(OrderItem.order_id.in_(orders))
+            ).scalars().all()
+        )
+    )
+    if not pids:
+        return []
+    products = (
+        db.execute(
+            select(Product)
+            .options(
+                joinedload(Product.category),
+                joinedload(Product.images),
+                joinedload(Product.inventory),
+            )
+            .where(Product.id.in_(pids), Product.is_active.is_(True))
+        )
+        .unique()
+        .scalars()
+        .all()
+    )
+    return [_to_product_summary(p) for p in products]

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { apiFetch } from '../api/client';
+import { useCookieConsent } from '../components/CookieConsentBanner';
 import { SEOHead } from '../components/SEOHead';
 import { useStoreInfo } from '../context/StoreContext';
 import { useToast } from '../context/ToastContext';
@@ -9,6 +10,7 @@ import { useToast } from '../context/ToastContext';
 export function ContactPage() {
   const { storeInfo } = useStoreInfo();
   const { showToast } = useToast();
+  const { consent, updateConsent } = useCookieConsent();
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -156,13 +158,31 @@ export function ContactPage() {
 
             {storeInfo.google_maps_embed_url && (
               <div className="card-surface overflow-hidden">
-                <iframe
-                  title="Karnatik Organics Location Map"
-                  src={storeInfo.google_maps_embed_url}
-                  className="h-60 w-full border-0"
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                />
+                {consent?.thirdPartyMaps ? (
+                  <iframe
+                    title="Karnatik Organics Location Map"
+                    src={storeInfo.google_maps_embed_url}
+                    className="h-60 w-full border-0"
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                  />
+                ) : (
+                  <div className="p-5 text-center text-xs text-[var(--text-muted)]">
+                    <p className="font-semibold text-[var(--text-primary)]">
+                      3rd-Party Google Maps Embed Paused
+                    </p>
+                    <p className="mt-1">
+                      Grant consent below to load the external interactive Google Map for Shivamogga.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void updateConsent(Boolean(consent?.analytics), true)}
+                      className="btn-secondary mt-3 px-4 py-1.5 text-xs"
+                    >
+                      Allow &amp; Load Map
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>

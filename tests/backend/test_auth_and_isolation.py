@@ -37,7 +37,7 @@ def test_customer_registration_duplicate_prevention_and_argon2_hashing(client: T
     dup = _register_customer(client, "asha@example.com")
     assert dup.status_code == 409
 
-    # Verify Argon2id password hash + HMAC-SHA256 email_hash + Fernet PII protection in raw DB
+    # Verify Argon2id(HMAC-SHA512) password hash + HMAC-SHA512 email_hash + Fernet PII protection in raw DB
     db = get_session_factory()()
     try:
         cust_hash = hash_lookup_key("asha@example.com", purpose="email")
@@ -53,7 +53,7 @@ def test_customer_registration_duplicate_prevention_and_argon2_hashing(client: T
         raw_email, raw_email_hash, raw_pw = raw_user
         assert raw_email.startswith("enc:v1:")
         assert "asha@example.com" not in raw_email
-        assert raw_email_hash == cust_hash and len(raw_email_hash) == 64
+        assert raw_email_hash == cust_hash and len(raw_email_hash) == 128
         assert raw_pw.startswith("$argon2id$")
 
         raw_profile = db.execute(

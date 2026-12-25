@@ -2,7 +2,7 @@
 
 Never rely solely on the same disk for backups. Always test restoration periodically on a staging copy.
 
-> **Important `SECRET_KEY` Backup Rule:** Keep an encrypted/offline backup of `backend/.env` (specifically `SECRET_KEY`) alongside your backups. Encrypted user/admin PII columns (`enc:v1:...`), blind-index hashes (`HMAC-SHA256`), and TOTP secrets depend on `SECRET_KEY`.
+> **Important `SECRET_KEY` Backup Rule:** Keep an encrypted/offline backup of `backend/.env` (specifically `SECRET_KEY`) alongside your backups. Encrypted user/admin PII columns (`enc:v1:...`), blind-index hashes (`HMAC-SHA512`), `HMAC-SHA512 + Argon2id` password verification, and TOTP secrets depend on `SECRET_KEY`.
 
 ---
 

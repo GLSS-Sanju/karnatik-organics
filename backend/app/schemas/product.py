@@ -50,6 +50,29 @@ class ProductImageOut(BaseModel):
     is_primary: bool
 
 
+class ProductVideoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    product_id: uuid.UUID
+    title: str
+    label: str
+    webm_path: Optional[str] = None
+    mp4_path: Optional[str] = None
+    poster_path: Optional[str] = None
+    custom_poster: bool = False
+    duration_seconds: Optional[float] = None
+    processing_status: str = "uploading"
+    processing_error: Optional[str] = None
+    display_order: int = 0
+    created_at: datetime
+    updated_at: datetime
+
+
+class VideoReorderIn(BaseModel):
+    video_ids: List[uuid.UUID] = Field(min_length=1, max_length=20)
+
+
 class ReviewIn(BaseModel):
     rating: int = Field(ge=1, le=5)
     title: Optional[str] = Field(default=None, max_length=120)
@@ -75,6 +98,7 @@ class ReviewOut(BaseModel):
     rating: int
     title: Optional[str] = None
     comment: str
+    verified_purchase: bool = False
     created_at: datetime
 
 
@@ -85,6 +109,9 @@ class ProductSummaryOut(BaseModel):
     slug: str
     short_description: str
     price_inr: Decimal
+    discount_percent: Decimal = Decimal("0.00")
+    effective_price_inr: Decimal
+    cost_price_inr: Optional[Decimal] = None
     weight_grams: int
     category_id: uuid.UUID
     category_name: str
@@ -106,6 +133,7 @@ class ProductDetailOut(ProductSummaryOut):
     usage_instructions: str
     storage_instructions: str
     images: List[ProductImageOut]
+    videos: List[ProductVideoOut] = []
     average_rating: Optional[float] = None
     review_count: int = 0
     reviews: List[ReviewOut] = []
@@ -119,6 +147,8 @@ class ProductCreateIn(BaseModel):
     short_description: str = Field(min_length=5, max_length=320)
     description: str = Field(min_length=10, max_length=5000)
     price_inr: Decimal = Field(ge=Decimal("0.00"), le=Decimal("999999.99"))
+    discount_percent: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"), le=Decimal("90.00"))
+    cost_price_inr: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"), le=Decimal("999999.99"))
     weight_grams: int = Field(gt=0, le=50000)
     ingredients: str = Field(min_length=2, max_length=3000)
     benefits: str = Field(min_length=2, max_length=3000)
@@ -164,6 +194,8 @@ class ProductUpdateIn(BaseModel):
     short_description: Optional[str] = Field(default=None, min_length=5, max_length=320)
     description: Optional[str] = Field(default=None, min_length=10, max_length=5000)
     price_inr: Optional[Decimal] = Field(default=None, ge=Decimal("0.00"), le=Decimal("999999.99"))
+    discount_percent: Optional[Decimal] = Field(default=None, ge=Decimal("0.00"), le=Decimal("90.00"))
+    cost_price_inr: Optional[Decimal] = Field(default=None, ge=Decimal("0.00"), le=Decimal("999999.99"))
     weight_grams: Optional[int] = Field(default=None, gt=0, le=50000)
     ingredients: Optional[str] = Field(default=None, min_length=2, max_length=3000)
     benefits: Optional[str] = Field(default=None, min_length=2, max_length=3000)
@@ -234,3 +266,8 @@ class InventoryTransactionOut(BaseModel):
     reference_order_id: Optional[uuid.UUID] = None
     note: Optional[str] = None
     created_at: datetime
+
+
+class WishlistItemOut(BaseModel):
+    product: ProductSummaryOut
+    added_at: datetime

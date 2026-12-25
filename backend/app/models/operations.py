@@ -79,7 +79,7 @@ class NewsletterSubscriber(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     email: Mapped[str] = mapped_column(ProtectedText, nullable=False)
-    email_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    email_hash: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
 
 
@@ -113,9 +113,140 @@ class StoreSettings(Base):
     upi_payee_name: Mapped[str] = mapped_column(String(120), nullable=False, default="Karnatik Organics")
     newsletter_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     google_maps_embed_url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    reservation_hold_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=15)
+    crm_reminder_min_days: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    crm_reminder_max_days: Mapped[int] = mapped_column(Integer, nullable=False, default=25)
+    ntfy_topic_url: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    promo_banner_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    promo_banner_text: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    promo_offer_percent: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), nullable=False, default=Decimal("0.00")
+    )
+    promo_offer_code: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    promo_starts_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    promo_ends_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    support_hours: Mapped[str] = mapped_column(
+        String(120), nullable=False, default="Mon–Sat, 9:30 AM – 6:30 PM IST"
+    )
+    support_notes: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    # Homepage sections & media carousel settings
+    home_banners_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    home_banner_autoplay_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
+    home_banner_show_arrows: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    home_banner_show_dots: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    home_ticker_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    home_ticker_direction: Mapped[str] = mapped_column(String(10), nullable=False, default="rtl")
+    home_ticker_speed_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=28)
+    home_ticker_separator: Mapped[str] = mapped_column(String(12), nullable=False, default="•")
+    home_videos_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    home_video_visible_count: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
+    home_video_autoplay_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=6)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
     )
+
+
+class AdminNotification(Base):
+    """Real-time admin notification center entries (orders, CRM reminders, low stock)."""
+
+    __tablename__ = "admin_notifications"
+    __table_args__ = (
+        Index("ix_admin_notifications_is_read", "is_read"),
+        Index("ix_admin_notifications_created_at", "created_at"),
+        Index("ix_admin_notifications_read_created", "is_read", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    order_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("orders.id", ondelete="CASCADE"), nullable=True
+    )
+    notification_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    customer_name: Mapped[Optional[str]] = mapped_column(ProtectedText, nullable=True)
+    customer_mobile: Mapped[Optional[str]] = mapped_column(ProtectedText, nullable=True)
+    soap_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    items_summary: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    read_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CustomerNotification(Base):
+    """Customer-facing order confirmation, delivery date, tracking stage, and status alerts."""
+
+    __tablename__ = "customer_notifications"
+    __table_args__ = (Index("ix_customer_notifications_user_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    order_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("orders.id", ondelete="CASCADE"), nullable=True
+    )
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class CrmFollowup(Base):
+    """CRM two-stage follow-up reminder tracker (10 to 25 days post-order)."""
+
+    __tablename__ = "crm_followups"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'contacted', 'completed', 'dismissed')",
+            name="ck_crm_followups_status",
+        ),
+        Index("ix_crm_followups_due_1", "reminder_1_due_at"),
+        Index("ix_crm_followups_due_2", "reminder_2_due_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    order_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    customer_name: Mapped[str] = mapped_column(ProtectedText, nullable=False)
+    customer_mobile: Mapped[str] = mapped_column(ProtectedText, nullable=False)
+    soaps_summary: Mapped[str] = mapped_column(String(500), nullable=False)
+    total_soaps: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    reminder_1_due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reminder_2_due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reminder_1_notified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    reminder_2_notified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    admin_notes: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    last_contacted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class InvestmentRecord(Base):
+    """Super-admin ledger of capital invested into soaps, raw materials, packaging & operations."""
+
+    __tablename__ = "investment_records"
+    __table_args__ = (
+        CheckConstraint("amount_inr > 0", name="ck_investments_amount_pos"),
+        Index("ix_investment_records_invested_at", "invested_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    category: Mapped[str] = mapped_column(String(60), nullable=False, default="raw_materials")
+    amount_inr: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    notes: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    invested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    recorded_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
 
 
 @event.listens_for(NewsletterSubscriber, "before_insert")

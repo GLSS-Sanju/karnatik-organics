@@ -16,8 +16,9 @@ DB_PORT="${DB_PORT:-3306}"
 echo "[1/4] Verifying SHA-256 checksums in ${BACKUP_DIR}..."
 (cd "${BACKUP_DIR}" && sha256sum -c SHA256SUMS)
 
-echo "[2/4] Stopping application service before restore (if systemd active)..."
+echo "[2/4] Stopping application & media worker services before restore (if systemd active)..."
 if command -v systemctl >/dev/null 2>&1; then
+  sudo systemctl stop karnatik-media-worker || true
   sudo systemctl stop karnatik-api || true
 fi
 
@@ -28,11 +29,16 @@ MYSQL_PWD="${MYSQL_PWD:-}" mysql \
   -u "${DB_USER}" \
   "${DB_NAME}" < "${BACKUP_DIR}/db_${DB_NAME}.sql"
 
-echo "[4/4] Restoring product image storage..."
-tar -xzf "${BACKUP_DIR}/media_products.tar.gz" -C "${APP_ROOT}/storage"
+echo "[4/4] Restoring product & homepage media storage..."
+if [ -f "${BACKUP_DIR}/media_storage.tar.gz" ]; then
+  tar -xzf "${BACKUP_DIR}/media_storage.tar.gz" -C "${APP_ROOT}/storage"
+else
+  tar -xzf "${BACKUP_DIR}/media_products.tar.gz" -C "${APP_ROOT}/storage"
+fi
 
 if command -v systemctl >/dev/null 2>&1; then
   sudo systemctl start karnatik-api
+  sudo systemctl start karnatik-media-worker || true
 fi
 
 echo "MySQL database and media restoration completed cleanly."

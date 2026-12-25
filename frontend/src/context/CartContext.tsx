@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { apiFetch } from '../api/client';
 import type { Cart, CartItem, ProductSummary } from '../types';
+import { loadSecureCache, saveSecureCache } from '../utils/secureCache';
 import { useCustomerAuth } from './AuthContext';
 import { useStoreInfo } from './StoreContext';
 
@@ -11,6 +12,8 @@ interface GuestCartEntry {
   slug: string;
   name: string;
   weight_grams: number;
+  original_unit_price_inr?: string;
+  discount_percent?: string;
   unit_price_inr: string;
   quantity: number;
   available_quantity: number;
@@ -67,6 +70,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         count += e.quantity;
         return {
           ...e,
+          original_unit_price_inr: e.original_unit_price_inr ?? e.unit_price_inr,
+          discount_percent: e.discount_percent ?? '0.00',
+          effective_available_quantity: e.available_quantity,
+          reserved_by_others: 0,
           line_total_inr: line.toFixed(2),
         };
       });
@@ -98,7 +105,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         setLoading(false);
       }
     } else {
-      setCart(buildGuestCart(loadGuestEntries()));
+      const entries = await loadSecureCache<GuestCartEntry[]>(GUEST_CART_KEY, []);
+      setCart(buildGuestCart(Array.isArray(entries) ? entries : loadGuestEntries()));
     }
   }, [buildGuestCart, customer]);
 
@@ -109,7 +117,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [authLoading, refreshCart]);
 
   const syncGuestCartOnLogin = useCallback(async () => {
-    const guestItems = loadGuestEntries();
+    const secured = await loadSecureCache<GuestCartEntry[]>(GUEST_CART_KEY, []);
+    const guestItems = Array.isArray(secured) && secured.length > 0 ? secured : loadGuestEntries();
     if (guestItems.length > 0) {
       const data = await apiFetch<Cart>('/api/v1/cart/sync', {
         method: 'POST',
@@ -137,7 +146,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         });
         setCart(data);
       } else {
-        const entries = loadGuestEntries();
+        const current = await loadSecureCache<GuestCartEntry[]>(GUEST_CART_KEY, []);
+        const entries = Array.isArray(current) && current.length > 0 ? current : loadGuestEntries();
         const existing = entries.find((e) => e.product_id === product.id);
         const nextQty = (existing ? existing.quantity : 0) + quantity;
         if (nextQty > product.available_quantity) {
@@ -145,6 +155,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             `Only ${product.available_quantity} units of ${product.name} are available.`
           );
         }
+        const effectiveUnit = product.effective_price_inr || product.price_inr;
         const updated = existing
           ? entries.map((e) =>
               e.product_id === product.id ? { ...e, quantity: nextQty } : e
@@ -156,14 +167,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
                 slug: product.slug,
                 name: product.name,
                 weight_grams: product.weight_grams,
-                unit_price_inr: product.price_inr,
+                original_unit_price_inr: product.price_inr,
+                discount_percent: product.discount_percent ?? '0.00',
+                unit_price_inr: effectiveUnit,
                 quantity,
                 available_quantity: product.available_quantity,
                 stock_status: product.stock_status,
                 primary_image: product.primary_image,
               },
             ];
-        localStorage.setItem(GUEST_CART_KEY, JSON.stringify(updated));
+        await saveSecureCache(GUEST_CART_KEY, updated);
         setCart(buildGuestCart(updated));
       }
     },
@@ -179,7 +192,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         });
         setCart(data);
       } else {
-        const entries = loadGuestEntries();
+        const current = await loadSecureCache<GuestCartEntry[]>(GUEST_CART_KEY, []);
+        const entries = Array.isArray(current) && current.length > 0 ? current : loadGuestEntries();
         const updated =
           quantity <= 0
             ? entries.filter((e) => e.product_id !== productId)
@@ -190,7 +204,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
                 }
                 return { ...e, quantity };
               });
-        localStorage.setItem(GUEST_CART_KEY, JSON.stringify(updated));
+        await saveSecureCache(GUEST_CART_KEY, updated);
         setCart(buildGuestCart(updated));
       }
     },
@@ -205,8 +219,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         });
         setCart(data);
       } else {
-        const updated = loadGuestEntries().filter((e) => e.product_id !== productId);
-        localStorage.setItem(GUEST_CART_KEY, JSON.stringify(updated));
+        const current = await loadSecureCache<GuestCartEntry[]>(GUEST_CART_KEY, []);
+        const entries = Array.isArray(current) && current.length > 0 ? current : loadGuestEntries();
+        const updated = entries.filter((e) => e.product_id !== productId);
+        await saveSecureCache(GUEST_CART_KEY, updated);
         setCart(buildGuestCart(updated));
       }
     },

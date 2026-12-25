@@ -188,23 +188,151 @@ class AddressOut(BaseModel):
 
 
 class AdminLoginRequest(BaseModel):
-    email: str = Field(min_length=5, max_length=254)
+    email: str = Field(min_length=2, max_length=254)
     password: str = Field(min_length=1, max_length=128)
     totp_code: Optional[str] = Field(default=None, max_length=12)
 
     @field_validator("email")
     @classmethod
-    def normalize_email(cls, v: str) -> str:
-        return normalize_email_address(v, allow_local=True)
+    def normalize_identifier(cls, v: str) -> str:
+        cleaned = sanitize_text(v).strip().lower()
+        if "@" in cleaned:
+            return normalize_email_address(cleaned, allow_local=True)
+        if not re.match(r"^[a-z0-9._-]{2,60}$", cleaned):
+            raise ValueError("Enter a valid admin email or username.")
+        return cleaned
 
 
 class AdminMeOut(BaseModel):
     id: uuid.UUID
     email: str
+    username: Optional[str] = None
     display_name: str
     role: str
     permissions: List[str]
     totp_enabled: bool
+
+
+class AdminUpdateCredentialsIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    display_name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    email: Optional[str] = Field(default=None, min_length=5, max_length=254)
+    username: Optional[str] = Field(default=None, min_length=3, max_length=60)
+    new_password: Optional[str] = Field(default=None, min_length=10, max_length=128)
+    confirm_password: Optional[str] = Field(default=None, min_length=10, max_length=128)
+    totp_code: Optional[str] = Field(default=None, max_length=12)
+
+    @field_validator("display_name")
+    @classmethod
+    def clean_disp(cls, v: Optional[str]) -> Optional[str]:
+        return sanitize_text(v) if v is not None else None
+
+    @field_validator("email")
+    @classmethod
+    def norm_email(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        return normalize_email_address(v, allow_local=True)
+
+    @field_validator("username")
+    @classmethod
+    def norm_username(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        cleaned = sanitize_text(v).strip().lower()
+        if not re.match(r"^[a-z0-9._-]{3,60}$", cleaned):
+            raise ValueError("Username must be 3-60 characters (letters, numbers, ., _, -).")
+        return cleaned
+
+    @model_validator(mode="after")
+    def validate_password_pair(self) -> "AdminUpdateCredentialsIn":
+        if self.new_password or self.confirm_password:
+            if self.new_password != self.confirm_password:
+                raise ValueError("New passwords do not match.")
+        return self
+
+
+class AdminCreateIn(BaseModel):
+    display_name: str = Field(min_length=2, max_length=120)
+    username: str = Field(min_length=3, max_length=60)
+    email: str = Field(min_length=5, max_length=254)
+    password: str = Field(min_length=10, max_length=128)
+    role_name: str = Field(default="store_manager", pattern="^(super_admin|store_manager|order_staff)$")
+    is_active: bool = True
+
+    @field_validator("display_name")
+    @classmethod
+    def clean_disp(cls, v: str) -> str:
+        return sanitize_text(v)
+
+    @field_validator("email")
+    @classmethod
+    def norm_email(cls, v: str) -> str:
+        return normalize_email_address(v, allow_local=True)
+
+    @field_validator("username")
+    @classmethod
+    def norm_username(cls, v: str) -> str:
+        cleaned = sanitize_text(v).strip().lower()
+        if not re.match(r"^[a-z0-9._-]{3,60}$", cleaned):
+            raise ValueError("Username must be 3-60 characters (letters, numbers, ., _, -).")
+        return cleaned
+
+
+class AdminAccountUpdateIn(BaseModel):
+    display_name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    username: Optional[str] = Field(default=None, min_length=3, max_length=60)
+    role_name: Optional[str] = Field(default=None, pattern="^(super_admin|store_manager|order_staff)$")
+    is_active: Optional[bool] = None
+    new_password: Optional[str] = Field(default=None, min_length=10, max_length=128)
+
+    @field_validator("display_name")
+    @classmethod
+    def clean_disp(cls, v: Optional[str]) -> Optional[str]:
+        return sanitize_text(v) if v is not None else None
+
+    @field_validator("username")
+    @classmethod
+    def norm_username(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        cleaned = sanitize_text(v).strip().lower()
+        if not re.match(r"^[a-z0-9._-]{3,60}$", cleaned):
+            raise ValueError("Username must be 3-60 characters (letters, numbers, ., _, -).")
+        return cleaned
+
+
+class AdminAccountOut(BaseModel):
+    id: uuid.UUID
+    email: str
+    username: Optional[str] = None
+    display_name: str
+    role: str
+    is_active: bool
+    totp_enabled: bool
+    last_login_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class CustomerPaymentPrefIn(BaseModel):
+    preferred_method: str = Field(default="cod", pattern="^(cod|upi_manual)$")
+    saved_upi_vpa: Optional[str] = Field(default=None, max_length=120)
+
+    @field_validator("saved_upi_vpa")
+    @classmethod
+    def clean_vpa(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        cleaned = sanitize_text(v).strip()
+        if "@" not in cleaned or " " in cleaned:
+            raise ValueError("Enter a valid UPI ID (example: name@okicici).")
+        return cleaned
+
+
+class CustomerPaymentPrefOut(BaseModel):
+    preferred_method: str
+    saved_upi_vpa: Optional[str] = None
+    updated_at: Optional[datetime] = None
 
 
 class TOTPSetupOut(BaseModel):

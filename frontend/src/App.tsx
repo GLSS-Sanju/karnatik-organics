@@ -19,11 +19,20 @@ import { ShopPage } from './pages/ShopPage';
 const AdminAuditLogsPage = lazy(() =>
   import('./admin/AdminAuditLogsPage').then((m) => ({ default: m.AdminAuditLogsPage })),
 );
+const AdminBannersPage = lazy(() =>
+  import('./admin/AdminBannersPage').then((m) => ({ default: m.AdminBannersPage })),
+);
+const AdminCouponsPage = lazy(() =>
+  import('./admin/AdminCouponsPage').then((m) => ({ default: m.AdminCouponsPage })),
+);
 const AdminCustomersPage = lazy(() =>
   import('./admin/AdminCustomersPage').then((m) => ({ default: m.AdminCustomersPage })),
 );
 const AdminDashboardPage = lazy(() =>
   import('./admin/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })),
+);
+const AdminFestivalsPage = lazy(() =>
+  import('./admin/AdminFestivalsPage').then((m) => ({ default: m.AdminFestivalsPage })),
 );
 const AdminInventoryPage = lazy(() =>
   import('./admin/AdminInventoryPage').then((m) => ({ default: m.AdminInventoryPage })),
@@ -43,6 +52,12 @@ const AdminReportsPage = lazy(() =>
 const AdminSettingsPage = lazy(() =>
   import('./admin/AdminSettingsPage').then((m) => ({ default: m.AdminSettingsPage })),
 );
+const AdminTickerPage = lazy(() =>
+  import('./admin/AdminTickerPage').then((m) => ({ default: m.AdminTickerPage })),
+);
+const AdminVideosPage = lazy(() =>
+  import('./admin/AdminVideosPage').then((m) => ({ default: m.AdminVideosPage })),
+);
 
 const CartPage = lazy(() => import('./pages/CartPage').then((m) => ({ default: m.CartPage })));
 const CheckoutPage = lazy(() =>
@@ -59,6 +74,9 @@ const IngredientsPage = lazy(() =>
 );
 const PrivacyPage = lazy(() =>
   import('./pages/LegalPages').then((m) => ({ default: m.PrivacyPage })),
+);
+const RefundPolicyPage = lazy(() =>
+  import('./pages/LegalPages').then((m) => ({ default: m.RefundPolicyPage })),
 );
 const TermsPage = lazy(() =>
   import('./pages/LegalPages').then((m) => ({ default: m.TermsPage })),
@@ -113,6 +131,11 @@ export function AppRoutes() {
         <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
         <Route path="/admin/customers" element={<AdminCustomersPage />} />
         <Route path="/admin/products" element={<AdminProductsPage />} />
+        <Route path="/admin/banners" element={<AdminBannersPage />} />
+        <Route path="/admin/ticker" element={<AdminTickerPage />} />
+        <Route path="/admin/videos" element={<AdminVideosPage />} />
+        <Route path="/admin/festivals" element={<AdminFestivalsPage />} />
+        <Route path="/admin/coupons" element={<AdminCouponsPage />} />
         <Route path="/admin/orders" element={<AdminOrdersPage />} />
         <Route path="/admin/inventory" element={<AdminInventoryPage />} />
         <Route path="/admin/reports" element={<AdminReportsPage />} />
@@ -138,6 +161,7 @@ export function AppRoutes() {
           <Route path="/orders/:orderNumber/track" element={<OrderTrackingPage />} />
           <Route path="/terms" element={<TermsPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/refund-policy" element={<RefundPolicyPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

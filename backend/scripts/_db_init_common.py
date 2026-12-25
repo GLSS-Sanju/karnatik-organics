@@ -82,7 +82,15 @@ def ensure_schema_and_seed(database_url: str) -> int:
         engine.dispose()
 
     non_alembic_tables = tables - {"alembic_version"}
-    if non_alembic_tables and revision_count == 0:
+    if database_url.startswith("sqlite") and (not non_alembic_tables or revision_count == 0):
+        print("Initializing SQLite schema cleanly via SQLAlchemy metadata and stamping Alembic head...")
+        sqlite_engine = create_db_engine(database_url)
+        try:
+            Base.metadata.create_all(bind=sqlite_engine, checkfirst=True)
+        finally:
+            sqlite_engine.dispose()
+        mig = subprocess.run([sys.executable, "-m", "alembic", "stamp", "head"], cwd=BACKEND_DIR)
+    elif non_alembic_tables and revision_count == 0:
         print("Detected partial schema with no recorded Alembic revision; creating missing tables...")
         repair_engine = create_db_engine(database_url)
         try:

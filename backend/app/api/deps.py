@@ -223,9 +223,14 @@ def get_current_admin(
 
 
 def require_permission(permission_code: str) -> Callable[[AdminPrincipal], AdminPrincipal]:
-    """Build FastAPI dependency enforcing specific RBAC permission."""
+    """Build FastAPI dependency enforcing mandatory admin 2FA (when enabled) and RBAC permission."""
 
     def _checker(principal: AdminPrincipal = Depends(get_current_admin)) -> AdminPrincipal:
+        if get_settings().admin_2fa_enforced and not principal.admin_user.totp_enabled:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="TOTP 2FA enrollment is required before accessing admin operations. Enable it in /admin/settings.",
+            )
         if permission_code not in principal.permissions:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

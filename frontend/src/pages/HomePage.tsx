@@ -18,15 +18,31 @@ import {
   Sparkles,
   Sprout,
   Star,
+  Tag,
+  X,
 } from 'lucide-react';
-import { apiFetch } from '../api/client';
+import { apiFetch, formatInr } from '../api/client';
 import { Accordion } from '../components/Accordion';
 import { BotanicalCornerBranch, BotanicalSprig } from '../components/BotanicalOrnaments';
+import { HeroBannerSlider } from '../components/HeroBannerSlider';
 import { ProductCard } from '../components/ProductCard';
 import { QualityBadgesStrip } from '../components/QualityBadgesStrip';
+import { ScrollingTicker } from '../components/ScrollingTicker';
 import { SEOHead } from '../components/SEOHead';
+import { VideoRow } from '../components/VideoRow';
+import { useCustomerAuth } from '../context/AuthContext';
 import { useStoreInfo } from '../context/StoreContext';
-import type { ProductDetail, ProductReview, ProductSummary } from '../types';
+import { useToast } from '../context/ToastContext';
+import { loadSecureCache, saveSecureCache } from '../utils/secureCache';
+import type {
+  ProductDetail,
+  ProductReview,
+  ProductSummary,
+  PromotedOffer,
+  PublicBannersPayload,
+  PublicTickerPayload,
+  PublicVideosPayload,
+} from '../types';
 
 const COLLECTION_ORDER = ['coconut', 'lavender', 'marine', 'rose', 'lemon'];
 const HIGH_PRIORITY_IMG_ATTRS = { fetchpriority: 'high' } as Record<string, string>;
@@ -104,8 +120,16 @@ const TRUST_HIGHLIGHTS = [
 
 export function HomePage() {
   const { storeInfo } = useStoreInfo();
+  const { customer } = useCustomerAuth();
+  const { showToast } = useToast();
   const [featured, setFeatured] = useState<ProductSummary[]>([]);
   const [bestsellers, setBestsellers] = useState<ProductSummary[]>([]);
+  const [offers, setOffers] = useState<PromotedOffer[]>([]);
+  const [bannersData, setBannersData] = useState<PublicBannersPayload | null>(null);
+  const [tickerData, setTickerData] = useState<PublicTickerPayload | null>(null);
+  const [videosData, setVideosData] = useState<PublicVideosPayload | null>(null);
+  const [buyAgain, setBuyAgain] = useState<ProductSummary[]>([]);
+  const [showWelcomeBar, setShowWelcomeBar] = useState<boolean>(true);
   const [verifiedReviews, setVerifiedReviews] = useState<
     Array<{ review: ProductReview; productName: string; productSlug: string }>
   >([]);
@@ -121,9 +145,11 @@ export function HomePage() {
         apiFetch<ProductSummary[]>('/api/v1/products?featured=true'),
         apiFetch<ProductSummary[]>('/api/v1/products?bestseller=true'),
       ]);
-      const sortedFeat = sortCuratedSoaps(feat);
+      const featList = Array.isArray(feat) ? feat : [];
+      const bestList = Array.isArray(best) ? best : [];
+      const sortedFeat = sortCuratedSoaps(featList);
       setFeatured(sortedFeat);
-      setBestsellers(best);
+      setBestsellers(bestList);
       setLoading(false);
 
       if (sortedFeat.length > 0) {
@@ -162,6 +188,46 @@ export function HomePage() {
     void fetchHomeProducts();
   }, [fetchHomeProducts]);
 
+  useEffect(() => {
+    void loadSecureCache<boolean>('ko_welcome_dismissed', false).then((dismissed) => {
+      if (dismissed === true) setShowWelcomeBar(false);
+    });
+    apiFetch<PromotedOffer[]>('/api/v1/public/offers')
+      .then((rows) => setOffers(Array.isArray(rows) ? rows : []))
+      .catch(() => setOffers([]));
+    apiFetch<PublicBannersPayload>('/api/v1/public/home-banners')
+      .then((res) => setBannersData(res))
+      .catch(() => setBannersData(null));
+    apiFetch<PublicTickerPayload>('/api/v1/public/ticker')
+      .then((res) => setTickerData(res))
+      .catch(() => setTickerData(null));
+    apiFetch<PublicVideosPayload>('/api/v1/public/home-videos')
+      .then((res) => setVideosData(res))
+      .catch(() => setVideosData(null));
+  }, []);
+
+  useEffect(() => {
+    if (!customer) {
+      setBuyAgain([]);
+      return;
+    }
+    apiFetch<ProductSummary[]>('/api/v1/account/buy-again')
+      .then((rows) => setBuyAgain(Array.isArray(rows) ? rows : []))
+      .catch(() => setBuyAgain([]));
+  }, [customer]);
+
+  const dismissWelcome = () => {
+    setShowWelcomeBar(false);
+    void saveSecureCache('ko_welcome_dismissed', true);
+  };
+
+  const handleCopyCoupon = (code: string) => {
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(code);
+    }
+    showToast(`Coupon ${code} copied — apply it at Checkout!`, 'success');
+  };
+
   const siteOrigin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
@@ -173,7 +239,7 @@ export function HomePage() {
       '@type': 'Organization',
       name: storeInfo.business_name,
       url: siteOrigin,
-      logo: `${siteOrigin}/favicon.svg`,
+      logo: `${siteOrigin}/images/brand/logo.png`,
       ...(storeInfo.business_email ? { email: storeInfo.business_email } : {}),
       ...(storeInfo.business_phone ? { telephone: storeInfo.business_phone } : {}),
       address: {
@@ -219,6 +285,41 @@ export function HomePage() {
         structuredData={homeSchemas}
       />
 
+      {showWelcomeBar && (
+        <div className="border-b border-[#DDD6C3] bg-[#FFFDF6] px-4 py-2.5 text-xs text-[#183D27] dark:border-[var(--border-subtle)] dark:bg-[var(--bg-subtle)] dark:text-[var(--text-primary)]">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 sm:px-6 lg:px-8">
+            <p className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-[#183D27] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#FFFDF6]">
+                Getting Started
+              </span>
+              <span>
+                1. Pick a soap by skin concern &bull; 2. Apply festival offer coupons &bull; 3.
+                Verify PIN/GPS &amp; track live delivery stages.
+              </span>
+              <Link to="/shop" className="font-semibold underline">
+                Browse Soaps
+              </Link>
+              {!customer && (
+                <Link to="/register" className="font-semibold underline">
+                  Create Account
+                </Link>
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={dismissWelcome}
+              aria-label="Dismiss welcome guide"
+              className="rounded p-1 text-[var(--text-muted)] hover:bg-black/5"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Auto-changing Banner Slider (hidden when switched off or empty) */}
+      <HeroBannerSlider data={bannersData} />
+
       {/* Hero Section */}
       <section className="relative overflow-hidden border-b border-[var(--border-subtle)] bg-[#F8F5EB] dark:bg-[var(--bg-primary)]">
         {/* Sunlit botanical foliage & chamomile backdrop */}
@@ -232,16 +333,16 @@ export function HomePage() {
             height={720}
             {...HIGH_PRIORITY_IMG_ATTRS}
             decoding="async"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right opacity-90 dark:opacity-15"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right opacity-90 transition-all duration-300 dark:opacity-65 dark:brightness-[0.42] dark:contrast-125 dark:saturate-90"
           />
         </picture>
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#F8F5EB] via-[#F8F5EB]/92 to-[#F8F5EB]/25 dark:from-[var(--bg-primary)] dark:via-[var(--bg-primary)]/90 dark:to-transparent"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#F8F5EB] via-[#F8F5EB]/92 to-[#F8F5EB]/25 dark:from-[#111914]/92 dark:via-[#111914]/72 dark:to-[#111914]/30"
         />
         <BotanicalCornerBranch
           flip
-          className="absolute -left-4 -top-4 h-32 w-40 opacity-35 dark:opacity-20 sm:h-40 sm:w-48"
+          className="absolute -left-4 -top-4 h-32 w-40 opacity-35 dark:opacity-50 sm:h-40 sm:w-48"
         />
 
         <div className="relative mx-auto grid max-w-7xl items-center gap-8 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-16">
@@ -282,7 +383,7 @@ export function HomePage() {
           </div>
 
           <div className="animate-fade-up-delayed relative lg:col-span-7">
-            <div className="relative mx-auto max-w-2xl pt-2 sm:pt-4 dark:rounded-3xl dark:bg-white/95 dark:p-4">
+            <div className="relative mx-auto max-w-2xl pt-2 sm:pt-4 dark:rounded-3xl dark:bg-[#F8F5EB]/92 dark:p-3 dark:ring-1 dark:ring-[#C6A65B]/35 dark:shadow-2xl">
               <picture>
                 <source srcSet="/images/products/collection-banner.webp" type="image/webp" />
                 <img
@@ -299,6 +400,9 @@ export function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Seamless Scrolling Announcement / Offer / Coupon Ticker (between Hero and Collection) */}
+      <ScrollingTicker data={tickerData} />
 
       {/* Featured Products — Our Curated Collection */}
       <section className="mx-auto max-w-7xl px-4 pb-8 pt-12 sm:px-6 lg:px-8">
@@ -351,6 +455,75 @@ export function HomePage() {
           </div>
         )}
       </section>
+
+      {/* Promoted Deals & Festival Offers */}
+      {offers.length > 0 && (
+        <section aria-labelledby="deals-heading" className="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
+          <div className="rounded-2xl border border-[#C6A65B]/45 bg-[#FFFDF6] p-5 shadow-xs dark:border-[var(--border-subtle)] dark:bg-[var(--bg-surface)]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Tag className="h-5 w-5 text-[#183D27] dark:text-[var(--brand-primary)]" />
+                <h2 id="deals-heading" className="font-serif text-xl font-bold text-[#183D27] dark:text-[var(--text-primary)]">
+                  Deals &amp; Festival Offers
+                </h2>
+              </div>
+              <Link to="/shop" className="text-xs font-semibold text-[#183D27] underline dark:text-[var(--brand-primary)]">
+                Apply at Checkout &rarr;
+              </Link>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {offers.map((offer) => (
+                <div
+                  key={offer.code}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-[#C6A65B] bg-[#F8F5EB]/70 px-4 py-3 text-xs dark:bg-[var(--bg-subtle)]"
+                >
+                  <div>
+                    <p className="font-mono text-sm font-bold tracking-wider text-[#183D27] dark:text-[var(--brand-primary)]">
+                      {offer.code}
+                    </p>
+                    <p className="mt-0.5 font-medium text-[var(--text-primary)]">
+                      {offer.discount_mode === 'lucky_range'
+                        ? `Lucky ${offer.lucky_min_percent}%–${offer.lucky_max_percent}% Off`
+                        : `${offer.discount_percent}% Off`}{' '}
+                      &bull; {offer.description}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                      Min order {formatInr(offer.min_order_inr)}
+                      {offer.slots_remaining !== null && ` • ${offer.slots_remaining} claims left`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyCoupon(offer.code)}
+                    className="btn-outline shrink-0 px-3 py-1.5 text-[11px]"
+                  >
+                    Copy Code
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Buy Again (Signed-in Repeat Customers) */}
+      {customer && buyAgain.length > 0 && (
+        <section aria-labelledby="buy-again-heading" className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between">
+            <h2 id="buy-again-heading" className="font-serif text-2xl font-bold text-[#183D27] dark:text-[var(--text-primary)]">
+              Buy Again
+            </h2>
+            <Link to="/account" className="text-xs font-semibold text-[#183D27] underline dark:text-[var(--brand-primary)]">
+              View Past Orders
+            </Link>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-5">
+            {buyAgain.slice(0, 5).map((prod) => (
+              <ProductCard key={prod.id} product={prod} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Why Choose Us — Sleek Horizontal 5-Pillar Strip */}
       <section aria-labelledby="why-choose-heading" className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
@@ -458,7 +631,7 @@ export function HomePage() {
           </div>
 
           <div className="relative overflow-hidden rounded-2xl border border-[#DDD6C3] bg-[#FFFDF6] p-7 text-center shadow-sm dark:border-[var(--border-subtle)] dark:bg-[var(--bg-surface)] lg:col-span-5">
-            <BotanicalCornerBranch className="absolute -right-2 -top-2 h-28 w-32 opacity-75 dark:opacity-35" />
+            <BotanicalCornerBranch className="absolute -right-2 -top-2 h-28 w-32 opacity-75 dark:opacity-55" />
 
             <Quote className="mx-auto h-7 w-7 text-[#183D27]/75 dark:text-[var(--brand-primary)]" aria-hidden="true" />
             <h3 className="mt-2 font-serif text-lg font-bold text-[#183D27] dark:text-[var(--text-primary)]">
@@ -543,11 +716,14 @@ export function HomePage() {
         </div>
       </section>
 
+      {/* Auto-playing Video Row (hidden when switched off or no ready videos) */}
+      <VideoRow data={videosData} />
+
       {/* FAQs Split Section */}
       <section className="relative mx-auto max-w-7xl overflow-hidden px-4 py-12 sm:px-6 lg:px-8">
         <BotanicalCornerBranch
           flip
-          className="absolute -bottom-4 -left-4 h-36 w-44 rotate-180 opacity-60 dark:opacity-25"
+          className="absolute -bottom-4 -left-4 h-36 w-44 rotate-180 opacity-60 dark:opacity-50"
         />
         <div className="relative grid items-center gap-8 lg:grid-cols-12">
           <div className="text-center lg:col-span-4 lg:text-left">

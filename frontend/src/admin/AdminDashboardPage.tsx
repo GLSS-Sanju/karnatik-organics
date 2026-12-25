@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -6,8 +6,12 @@ import {
   Circle,
   ExternalLink,
   IndianRupee,
+  KeyRound,
+  MessageCircle,
   Package,
+  PhoneCall,
   ShoppingCart,
+  TrendingUp,
   Users,
 } from 'lucide-react';
 import { apiFetch, formatInr } from '../api/client';
@@ -15,26 +19,61 @@ import { OrderStatusBadge } from '../components/OrderStatusBadge';
 import { SEOHead } from '../components/SEOHead';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { useStoreInfo } from '../context/StoreContext';
-import type { DashboardData, ProductSummary } from '../types';
+import { useToast } from '../context/ToastContext';
+import type { CrmFollowupItem, DashboardData, ProductSummary } from '../types';
+import { AdminAccessManager } from './AdminAccessManager';
 import { AdminLayout } from './AdminLayout';
+import { AdminSuperOpsPanel } from './AdminSuperOpsPanel';
 
 export function AdminDashboardPage() {
   const { admin, hasPermission } = useAdminAuth();
   const { storeInfo } = useStoreInfo();
+  const { showToast } = useToast();
   const [data, setData] = useState<DashboardData | null>(null);
   const [products, setProducts] = useState<ProductSummary[]>([]);
+  const [crmRows, setCrmRows] = useState<CrmFollowupItem[]>([]);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    apiFetch<DashboardData>('/api/v1/admin/dashboard')
-      .then(setData)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load dashboard.'));
-    if (hasPermission('products.read')) {
-      apiFetch<ProductSummary[]>('/api/v1/admin/products')
-        .then(setProducts)
-        .catch(() => setProducts([]));
+  const loadCrm = useCallback(async () => {
+    if (!hasPermission('crm.manage')) return;
+    try {
+      const res = await apiFetch<CrmFollowupItem[]>('/api/v1/admin/crm/followups');
+      setCrmRows(Array.isArray(res) ? res : []);
+    } catch {
+      setCrmRows([]);
     }
   }, [hasPermission]);
+
+  const loadDashboardData = useCallback(async () => {
+    if (hasPermission('reports.read')) {
+      apiFetch<DashboardData>('/api/v1/admin/dashboard')
+        .then(setData)
+        .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load dashboard.'));
+    }
+    if (hasPermission('products.read')) {
+      apiFetch<ProductSummary[]>('/api/v1/admin/products')
+        .then((res) => setProducts(Array.isArray(res) ? res : []))
+        .catch(() => setProducts([]));
+    }
+    await loadCrm();
+  }, [hasPermission, loadCrm]);
+
+  useEffect(() => {
+    void loadDashboardData();
+  }, [loadDashboardData]);
+
+  const handleCrmStatus = async (id: string, status: string) => {
+    try {
+      await apiFetch(`/api/v1/admin/crm/followups/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      await loadCrm();
+      showToast(`CRM status marked as ${status}.`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to update CRM.', 'error');
+    }
+  };
 
   const placeholderCount = products.filter((p) => p.is_placeholder_data).length;
   const checklistItems = [
@@ -139,6 +178,82 @@ export function AdminDashboardPage() {
               </div>
             ))}
           </div>
+
+          {/* Profit / Loss & Confirmed Summary Strip */}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="card-surface p-4">
+              <div className="flex items-center justify-between text-xs font-semibold uppercase text-[var(--text-muted)]">
+                <span>Confirmed Orders</span>
+                <TrendingUp className="h-4 w-4 text-[var(--brand-primary)]" />
+              </div>
+              <p className="mt-1.5 text-lg font-bold">{data.confirmed_orders ?? 0}</p>
+            </div>
+            <div className="card-surface p-4">
+              <p className="text-xs font-semibold uppercase text-[var(--text-muted)]">
+                Discounts Given
+              </p>
+              <p className="mt-1.5 text-lg font-bold">
+                {formatInr(data.total_discounts_inr ?? '0.00')}
+              </p>
+            </div>
+            <div className="card-surface p-4">
+              <p className="text-xs font-semibold uppercase text-[var(--text-muted)]">
+                Product Cost (COGS)
+              </p>
+              <p className="mt-1.5 text-lg font-bold">{formatInr(data.total_cost_inr ?? '0.00')}</p>
+            </div>
+            <div className="card-surface p-4">
+              <p className="text-xs font-semibold uppercase text-[var(--text-muted)]">
+                Net Profit / Loss
+              </p>
+              {Number.parseFloat(data.net_loss_inr ?? '0') > 0 ? (
+                <p className="mt-1.5 text-lg font-bold text-red-700 dark:text-red-400">
+                  Loss: -{formatInr(data.net_loss_inr ?? '0.00')}
+                </p>
+              ) : (
+                <p className="mt-1.5 text-lg font-bold text-emerald-700 dark:text-emerald-400">
+                  Profit: +{formatInr(data.net_profit_inr ?? '0.00')}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Super-Admin Soap Investment & Stock Capital Summary */}
+          {hasPermission('investments.manage') && (
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="card-surface p-4">
+                <p className="text-xs font-semibold uppercase text-[var(--text-muted)]">
+                  Total Soap &amp; Batch Invested
+                </p>
+                <p className="mt-1.5 text-lg font-bold">
+                  {formatInr(data.total_invested_inr ?? '0.00')}
+                </p>
+              </div>
+              <div className="card-surface p-4">
+                <p className="text-xs font-semibold uppercase text-[var(--text-muted)]">
+                  Unsold Stock Cost Value
+                </p>
+                <p className="mt-1.5 text-lg font-bold">
+                  {formatInr(data.inventory_cost_value_inr ?? '0.00')}
+                </p>
+              </div>
+              <div className="card-surface p-4">
+                <p className="text-xs font-semibold uppercase text-[var(--text-muted)]">
+                  Sales vs Investment Balance
+                </p>
+                <p
+                  className={`mt-1.5 text-lg font-bold ${
+                    Number.parseFloat(data.investment_net_balance_inr ?? '0') >= 0
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-amber-700 dark:text-amber-400'
+                  }`}
+                >
+                  {Number.parseFloat(data.investment_net_balance_inr ?? '0') >= 0 ? '+' : ''}
+                  {formatInr(data.investment_net_balance_inr ?? '0.00')}
+                </p>
+              </div>
+            </div>
+          )}
 
           <div className="grid gap-6 lg:grid-cols-3">
             {/* Sales Chart (Zero Paid Chart Libs — Clean Accessible SVG) */}
@@ -256,6 +371,127 @@ export function AdminDashboardPage() {
             </div>
           </div>
 
+          {/* Dashboard CRM: 10 to 25 Day Two-Stage Customer Follow-Ups */}
+          {hasPermission('crm.manage') && (
+            <section className="card-surface p-6" aria-labelledby="crm-heading">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 id="crm-heading" className="text-xl font-bold">
+                    Dashboard CRM — {storeInfo.crm_reminder_min_days ?? 10} to{' '}
+                    {storeInfo.crm_reminder_max_days ?? 25} Day Customer Reminders (2-Time Alerts)
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                    Customers with verified mobile numbers automatically queue two reorder reminders
+                    between Day {storeInfo.crm_reminder_min_days ?? 10} and Day{' '}
+                    {storeInfo.crm_reminder_max_days ?? 25}.
+                  </p>
+                </div>
+                <span className="rounded-full bg-[var(--accent-pastel)] px-3 py-1 text-xs font-bold text-[var(--brand-primary)]">
+                  {crmRows.filter((r) => r.is_due_now).length} Due Now
+                </span>
+              </div>
+
+              {crmRows.length === 0 ? (
+                <p className="mt-4 text-sm text-[var(--text-muted)]">
+                  No customer CRM follow-up schedules yet. New customer orders appear here automatically.
+                </p>
+              ) : (
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full text-left text-xs sm:text-sm">
+                    <thead className="border-b border-[var(--border-subtle)] text-xs uppercase text-[var(--text-muted)]">
+                      <tr>
+                        <th className="py-2 pr-3">Customer &amp; Mobile</th>
+                        <th className="py-2 pr-3">Soaps Ordered</th>
+                        <th className="py-2 pr-3">2-Time Schedule (10–25d)</th>
+                        <th className="py-2 pr-3">Status</th>
+                        <th className="py-2 text-right">Follow-Up Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-subtle)]">
+                      {crmRows.map((crm) => {
+                        const waDigits = crm.customer_mobile.replace(/\D/g, '');
+                        const waNum = waDigits.length === 10 ? `91${waDigits}` : waDigits;
+                        return (
+                          <tr key={crm.id}>
+                            <td className="py-3 pr-3">
+                              <p className="font-semibold">{crm.customer_name}</p>
+                              <p className="text-xs text-[var(--text-muted)]">{crm.customer_mobile}</p>
+                            </td>
+                            <td className="py-3 pr-3 text-xs">
+                              <span className="font-semibold">{crm.total_soaps} soap(s):</span>{' '}
+                              {crm.soaps_summary}
+                            </td>
+                            <td className="py-3 pr-3 text-xs text-[var(--text-muted)]">
+                              <p>
+                                #1 ({new Date(crm.reminder_1_due_at).toLocaleDateString('en-IN')}):{' '}
+                                <strong>{crm.reminder_1_notified_at ? 'Notified' : 'Scheduled'}</strong>
+                              </p>
+                              <p>
+                                #2 ({new Date(crm.reminder_2_due_at).toLocaleDateString('en-IN')}):{' '}
+                                <strong>{crm.reminder_2_notified_at ? 'Notified' : 'Scheduled'}</strong>
+                              </p>
+                            </td>
+                            <td className="py-3 pr-3">
+                              <span
+                                className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                  crm.is_due_now
+                                    ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'
+                                    : 'bg-[var(--bg-subtle)] text-[var(--text-primary)]'
+                                }`}
+                              >
+                                {crm.is_due_now ? `DUE (${crm.status})` : crm.status}
+                              </span>
+                            </td>
+                            <td className="py-3 text-right">
+                              <div className="inline-flex flex-wrap justify-end gap-1.5">
+                                <a
+                                  href={`tel:${crm.customer_mobile}`}
+                                  className="btn-secondary px-2 py-1 text-xs"
+                                >
+                                  <PhoneCall className="h-3 w-3" />
+                                  Call
+                                </a>
+                                <a
+                                  href={`https://wa.me/${waNum}?text=${encodeURIComponent(
+                                    `Hello ${crm.customer_name}, thank you from Karnatik Organics! Ready to restock your handmade soaps?`,
+                                  )}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="btn-secondary px-2 py-1 text-xs"
+                                >
+                                  <MessageCircle className="h-3 w-3" />
+                                  WhatsApp
+                                </a>
+                                {crm.status !== 'completed' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleCrmStatus(crm.id, 'contacted')}
+                                    className="btn-primary px-2 py-1 text-xs"
+                                  >
+                                    Contacted
+                                  </button>
+                                )}
+                                {crm.status !== 'completed' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleCrmStatus(crm.id, 'completed')}
+                                    className="btn-secondary px-2 py-1 text-xs"
+                                  >
+                                    Done
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Live Onboarding & Store Readiness Checklist */}
           <section className="card-surface p-6" aria-labelledby="onboarding-checklist-heading">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -321,6 +557,37 @@ export function AdminDashboardPage() {
           </section>
         </div>
       )}
+
+      {!data && hasPermission('orders.update') && (
+        <div className="card-surface mt-6 flex flex-wrap items-center justify-between gap-4 p-5">
+          <div className="flex items-start gap-3">
+            <KeyRound className="mt-0.5 h-5 w-5 text-[var(--brand-primary)]" />
+            <div>
+              <h2 className="text-base font-bold">
+                {admin?.role === 'order_staff'
+                  ? 'Delivery Person & Customer OTP Workspace'
+                  : 'Store Operations Workspace'}
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                Financial P&amp;L and capital investment reports are restricted to Super Admin. Manage active orders and complete doorstep deliveries with Customer 6-Digit OTP verification in Orders.
+              </p>
+            </div>
+          </div>
+          <Link to="/admin/orders" className="btn-primary px-4 py-2 text-xs">
+            Open Delivery Orders
+          </Link>
+        </div>
+      )}
+
+      {/* Timed Offer Bar, Super-Admin Investment Ledger & Reset/Wipe Controls */}
+      <div className="mt-8">
+        <AdminSuperOpsPanel onDataResetComplete={() => void loadDashboardData()} />
+      </div>
+
+      {/* Admin Username / Password Change & Super-Admin Multi-Admin Account Management (5-6+ Team) */}
+      <div className="mt-8">
+        <AdminAccessManager />
+      </div>
     </AdminLayout>
   );
 }

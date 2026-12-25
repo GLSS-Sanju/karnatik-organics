@@ -34,18 +34,33 @@ _COMMON_PASSWORDS = {
 }
 
 
+def _pepper_sha512(password: str) -> str:
+    """Compute a keyed HMAC-SHA512 pre-hash before Argon2id KDF."""
+    settings = get_settings()
+    return hmac.new(
+        settings.secret_key.encode("utf-8"),
+        password.encode("utf-8"),
+        hashlib.sha512,
+    ).hexdigest()
+
+
 def hash_password(password: str) -> str:
-    """Hash a plain-text password using Argon2id."""
-    return _PASSWORD_HASHER.hash(password)
+    """Hash a password with HMAC-SHA512 + Argon2id."""
+    return _PASSWORD_HASHER.hash(_pepper_sha512(password))
 
 
 def verify_password(password: str, password_hash: str) -> bool:
-    """Verify a password against its stored Argon2id hash in constant time."""
+    """Verify a password against HMAC-SHA512+Argon2id (with legacy Argon2id fallback)."""
     if not password or not password_hash:
         return False
     try:
-        return _PASSWORD_HASHER.verify(password_hash, password)
-    except (VerifyMismatchError, InvalidHashError):
+        return _PASSWORD_HASHER.verify(password_hash, _pepper_sha512(password))
+    except VerifyMismatchError:
+        try:
+            return _PASSWORD_HASHER.verify(password_hash, password)
+        except (VerifyMismatchError, InvalidHashError):
+            return False
+    except InvalidHashError:
         return False
 
 
@@ -79,8 +94,8 @@ def generate_opaque_token(nbytes: int = 32) -> str:
 
 
 def hash_token(token: str) -> str:
-    """Return lowercase SHA-256 hex digest for DB token storage."""
-    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+    """Return lowercase SHA-512 hex digest (128 chars) for DB token storage."""
+    return hashlib.sha512(token.encode("utf-8")).hexdigest()
 
 
 def constant_time_equals(a: str, b: str) -> bool:
@@ -88,6 +103,22 @@ def constant_time_equals(a: str, b: str) -> bool:
     if not a or not b:
         return False
     return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
+
+
+def verify_webhook_signature(payload: bytes, signature: Optional[str], secret: str) -> bool:
+    """Verify HMAC-SHA512 or HMAC-SHA256 webhook signature in constant time."""
+    if not payload or not signature or not secret:
+        return False
+    cleaned = signature.strip()
+    algo = hashlib.sha512
+    if cleaned.lower().startswith("sha256="):
+        algo = hashlib.sha256
+        cleaned = cleaned[7:]
+    elif cleaned.lower().startswith("sha512="):
+        algo = hashlib.sha512
+        cleaned = cleaned[7:]
+    expected = hmac.new(secret.encode("utf-8"), payload, algo).hexdigest()
+    return hmac.compare_digest(expected.lower(), cleaned.lower())
 
 
 def _get_fernet() -> Fernet:
@@ -100,7 +131,14 @@ _PII_PREFIX = "enc:v1:"
 
 
 def hash_lookup_key(value: str, *, purpose: str = "lookup") -> str:
-    """Compute a 64-char keyed HMAC-SHA256 blind-index hash for database lookups."""
+    """Compute a 128-char keyed HMAC-SHA512 blind-index hash for database lookups."""
+    settings = get_settings()
+    normalized = f"{purpose}:{value.strip().lower()}".encode("utf-8")
+    return hmac.new(settings.secret_key.encode("utf-8"), normalized, hashlib.sha512).hexdigest()
+
+
+def hash_lookup_key_legacy_sha256(value: str, *, purpose: str = "lookup") -> str:
+    """Legacy 64-char HMAC-SHA256 digest used solely during schema/migration transitions."""
     settings = get_settings()
     normalized = f"{purpose}:{value.strip().lower()}".encode("utf-8")
     return hmac.new(settings.secret_key.encode("utf-8"), normalized, hashlib.sha256).hexdigest()

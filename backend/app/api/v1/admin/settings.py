@@ -3,16 +3,19 @@
 from decimal import Decimal
 from typing import List
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import AdminPrincipal, require_csrf, require_permission, write_audit_log
+from app.core.cache import public_cache
 from app.core.config import get_settings
 from app.core.database import get_db, utcnow
 from app.models.operations import AuditLog, ContactMessage
 from app.schemas.admin import AuditLogOut, PublicStoreInfoOut, StoreSettingsUpdateIn
+from app.services.notification_service import ensure_utc
 from app.services.order_service import get_store_settings
+from app.services.report_service import serialize_store_info
 
 router = APIRouter(prefix="/admin", tags=["admin-settings"])
 
@@ -24,21 +27,10 @@ def admin_get_settings(
 ) -> PublicStoreInfoOut:
     row = get_store_settings(db)
     app_settings = get_settings()
-    return PublicStoreInfoOut(
-        business_name=row.business_name,
-        business_email=row.business_email,
-        business_phone=row.business_phone,
-        whatsapp_number=row.whatsapp_number,
-        business_address=row.business_address,
-        shipping_fee_inr=Decimal(row.shipping_fee_inr),
-        free_shipping_threshold_inr=Decimal(row.free_shipping_threshold_inr),
-        cod_enabled=row.cod_enabled,
-        upi_manual_enabled=row.upi_manual_enabled,
-        upi_vpa=row.upi_vpa,
-        upi_payee_name=row.upi_payee_name,
-        newsletter_enabled=row.newsletter_enabled,
-        google_maps_embed_url=row.google_maps_embed_url,
+    return serialize_store_info(
+        row,
         payment_gateway_enabled=app_settings.payment_gateway_enabled,
+        include_admin_secrets=True,
     )
 
 
@@ -51,6 +43,20 @@ def admin_update_settings(
 ) -> PublicStoreInfoOut:
     row = get_store_settings(db)
     updates = payload.model_dump(exclude_unset=True)
+    new_min = updates.get("crm_reminder_min_days", row.crm_reminder_min_days)
+    new_max = updates.get("crm_reminder_max_days", row.crm_reminder_max_days)
+    if new_max <= new_min:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="CRM max reminder days must be greater than min reminder days.",
+        )
+    new_start = updates.get("promo_starts_at", row.promo_starts_at)
+    new_end = updates.get("promo_ends_at", row.promo_ends_at)
+    if new_start and new_end and ensure_utc(new_end) <= ensure_utc(new_start):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Top offer end time must be after start time.",
+        )
     for k, v in updates.items():
         setattr(row, k, v)
     row.updated_at = utcnow()
@@ -66,6 +72,7 @@ def admin_update_settings(
     )
     db.commit()
     db.refresh(row)
+    public_cache.delete("public:store_info")
     return admin_get_settings(principal, db)
 
 

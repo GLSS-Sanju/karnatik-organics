@@ -1,5 +1,6 @@
 """FastAPI application entrypoint with hardened headers, CORS, media serving, and safe errors."""
 
+import asyncio
 import logging
 from pathlib import Path
 
@@ -45,6 +46,17 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def enforce_body_size_and_security_headers(request: Request, call_next):
+        path = request.url.path
+        is_video_upload = (
+            (
+                path.startswith("/api/v1/admin/home-videos")
+                or ("/api/v1/admin/products/" in path and "/videos" in path)
+            )
+            and request.method in ("POST", "PATCH")
+            and not path.endswith("/retry")
+            and not path.endswith("/reorder")
+            and not path.endswith("/toggle")
+        )
         content_length = request.headers.get("content-length")
         if content_length:
             try:
@@ -54,21 +66,55 @@ def create_app() -> FastAPI:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     content={"error": {"code": "invalid_header", "message": "Invalid Content-Length header."}},
                 )
-            is_image_upload = request.url.path.endswith("/images") and request.method == "POST"
-            max_allowed = (settings.max_upload_bytes + 262_144) if is_image_upload else 1_048_576
+            is_product_image_upload = (
+                path.endswith("/images") and request.method == "POST"
+            ) or (path.endswith("/replace") and request.method == "PUT")
+            is_banner_upload = (
+                path.startswith(("/api/v1/admin/home-banners", "/api/v1/admin/festivals"))
+                and request.method in ("POST", "PATCH")
+            )
+            if is_video_upload:
+                max_allowed = settings.max_video_upload_bytes + settings.max_banner_upload_bytes + 1_048_576
+            elif is_banner_upload:
+                max_allowed = (settings.max_banner_upload_bytes * 2) + 524_288
+            elif is_product_image_upload:
+                max_allowed = settings.max_upload_bytes + 262_144
+            else:
+                max_allowed = 1_048_576
             if size > max_allowed:
                 return JSONResponse(
                     status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                     content={"error": {"code": "payload_too_large", "message": "Request payload exceeds maximum allowed size."}},
                 )
 
-        response = await call_next(request)
+        req_timeout = (
+            max(settings.request_timeout_seconds, 180)
+            if is_video_upload
+            else settings.request_timeout_seconds
+        )
+        try:
+            response = await asyncio.wait_for(call_next(request), timeout=req_timeout)
+        except asyncio.TimeoutError:
+            return JSONResponse(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                content={
+                    "error": {
+                        "code": "request_timeout",
+                        "message": "The request took too long to complete. Please try again.",
+                    }
+                },
+            )
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault(
-            "Permissions-Policy", "geolocation=(), microphone=(), camera=()"
+            "Permissions-Policy", "geolocation=(self), microphone=(), camera=()"
         )
+        if request.url.path.startswith(
+            ("/api/v1/auth", "/api/v1/account", "/api/v1/cart", "/api/v1/checkout", "/api/v1/orders", "/api/v1/admin")
+        ):
+            response.headers.setdefault("Cache-Control", "no-store, no-cache, must-revalidate, private")
+            response.headers.setdefault("Pragma", "no-cache")
         if not request.url.path.startswith(("/api/docs", "/api/redoc")):
             response.headers.setdefault(
                 "Content-Security-Policy",
@@ -162,6 +208,36 @@ def create_app() -> FastAPI:
         return FileResponse(
             path=Path(target),
             media_type="image/webp",
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'",
+                "Cache-Control": "public, max-age=86400",
+            },
+        )
+
+    @app.get("/media/home/{subdir}/{filename}")
+    def serve_home_media(subdir: str, filename: str):
+        """Serve validated local homepage banners, posters, and converted videos safely."""
+        if subdir not in {"banners", "videos", "posters"}:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found.")
+        if "/" in filename or "\\" in filename or ".." in filename or not filename:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found.")
+        ext_media_map = {
+            ".webp": "image/webp",
+            ".webm": "video/webm",
+            ".mp4": "video/mp4",
+        }
+        suffix = Path(filename).suffix.lower()
+        media_type = ext_media_map.get(suffix)
+        if not media_type:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found.")
+        home_subdir = (get_settings().resolved_home_upload_dir / subdir).resolve()
+        target = (home_subdir / filename).resolve()
+        if target.parent != home_subdir or not target.is_file():
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found.")
+        return FileResponse(
+            path=Path(target),
+            media_type=media_type,
             headers={
                 "X-Content-Type-Options": "nosniff",
                 "Content-Security-Policy": "default-src 'none'",

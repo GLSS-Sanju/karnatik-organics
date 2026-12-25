@@ -44,13 +44,13 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
 
 ### 2.1 Identity, RBAC & Sessions
 
-*(Note: After Alembic migration `0002_crypto_credentials_pii`, sensitive identity and PII text fields use `ProtectedText` — encrypted at rest with Fernet AES-128-CBC + HMAC-SHA256 (`enc:v1:...`) — while searchable login credentials use keyed 64-char `HMAC-SHA256` lookup digests.)*
+*(Note: After Alembic migrations `0003_sha512_crm_coupons` and `0004_invest_otp_offer`, sensitive identity, PII, and active Delivery OTP fields use `ProtectedText` — encrypted at rest with Fernet AES-128-CBC + HMAC-SHA256 (`enc:v1:...`) — while searchable login credentials, OTP verification digests, and tokens use 128-character `HMAC-SHA512` / `SHA-512` digests. Standalone phpMyAdmin DDL lives in [deploy/sql/karnatik_organics_mysql.sql](../deploy/sql/karnatik_organics_mysql.sql).)*
 
 1. **`users`**
    - `id` `UUID PK`
    - `email` `TEXT NOT NULL` (Fernet `enc:v1:...` ciphertext at rest)
-   - `email_hash` `VARCHAR(64) NOT NULL UNIQUE` (`HMAC-SHA256` blind-index lookup digest of normalized lowercase email, indexed `ix_users_email_hash`)
-   - `password_hash` `VARCHAR(255) NOT NULL` (Argon2id hash; **never** serialized in any API schema)
+   - `email_hash` `VARCHAR(128) NOT NULL UNIQUE` (`HMAC-SHA512` blind-index lookup digest of normalized lowercase email, indexed `ix_users_email_hash`)
+   - `password_hash` `VARCHAR(255) NOT NULL` (`HMAC-SHA512` + Argon2id hash; **never** serialized in any API schema)
    - `user_type` `VARCHAR(20) NOT NULL CHECK (user_type IN ('customer', 'admin'))`
    - `is_active` `BOOLEAN NOT NULL DEFAULT TRUE`
    - `created_at`, `updated_at` `TIMESTAMPTZ NOT NULL`
@@ -60,7 +60,7 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
    - `user_id` `UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE`
    - `full_name` `TEXT NOT NULL` (Fernet encrypted at rest)
    - `mobile_number` `TEXT NOT NULL` (Fernet encrypted at rest)
-   - `mobile_hash` `VARCHAR(64) NULL` (`HMAC-SHA256` indexed lookup digest `ix_customer_profiles_mobile_hash`)
+   - `mobile_hash` `VARCHAR(128) NULL` (`HMAC-SHA512` indexed lookup digest `ix_customer_profiles_mobile_hash`)
    - `terms_accepted_at` `TIMESTAMPTZ NOT NULL`
    - `created_at`, `updated_at` `TIMESTAMPTZ NOT NULL`
 
@@ -71,7 +71,7 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
 
 4. **`permissions`**
    - `id` `UUID PK`
-   - `code` `VARCHAR(80) NOT NULL UNIQUE` (e.g., `products.read`, `products.write`, `orders.read`, `orders.update`, `customers.read`, `customers.manage`, `inventory.adjust`, `reports.read`, `settings.manage`, `audit.read`)
+   - `code` `VARCHAR(80) NOT NULL UNIQUE` (`products.read`, `products.write`, `orders.read`, `orders.update`, `customers.read`, `customers.manage`, `inventory.read`, `inventory.adjust`, `reports.read`, `settings.manage`, `audit.read`, `admins.manage`, `coupons.manage`, `crm.manage`, `notifications.read`, `investments.manage`, `data.reset`, `delivery.otp_override` — with `reports.read`, `investments.manage`, `data.reset`, `delivery.otp_override`, `admins.manage`, `settings.manage`, `audit.read`, and `customers.manage` restricted exclusively to `super_admin`)
    - `description` `VARCHAR(255) NOT NULL`
 
 5. **`role_permissions`**
@@ -84,6 +84,8 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
    - `user_id` `UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE`
    - `role_id` `UUID NOT NULL REFERENCES roles(id) ON DELETE RESTRICT`
    - `display_name` `VARCHAR(120) NOT NULL`
+   - `username` `TEXT NULL` (Fernet encrypted at rest; optional short username alongside email)
+   - `username_hash` `VARCHAR(128) NULL UNIQUE` (`HMAC-SHA512` indexed digest `ix_admin_users_username_hash`)
    - `totp_secret_encrypted` `VARCHAR(255) NULL` (server-side symmetric key encrypted if MFA enabled; never returned in APIs)
    - `totp_enabled` `BOOLEAN NOT NULL DEFAULT FALSE`
    - `last_login_at` `TIMESTAMPTZ NULL`
@@ -92,7 +94,7 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
 7. **`user_sessions`**
    - `id` `UUID PK`
    - `user_id` `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE`
-   - `token_hash` `CHAR(64) NOT NULL UNIQUE` (SHA-256 hex digest of cookie secret)
+   - `token_hash` `VARCHAR(128) NOT NULL UNIQUE` (`SHA-512` hex digest of cookie secret)
    - `session_scope` `VARCHAR(20) NOT NULL CHECK (session_scope IN ('customer', 'admin'))`
    - `remember_me` `BOOLEAN NOT NULL DEFAULT FALSE`
    - `ip_address` `VARCHAR(45) NULL`
@@ -104,7 +106,7 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
 8. **`password_reset_tokens`**
    - `id` `UUID PK`
    - `user_id` `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE`
-   - `token_hash` `CHAR(64) NOT NULL UNIQUE` (SHA-256 hex digest)
+   - `token_hash` `VARCHAR(128) NOT NULL UNIQUE` (`SHA-512` hex digest)
    - `expires_at` `TIMESTAMPTZ NOT NULL`
    - `used_at` `TIMESTAMPTZ NULL`
    - `created_at` `TIMESTAMPTZ NOT NULL`
@@ -128,6 +130,8 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
     - `short_description` `VARCHAR(320) NOT NULL`
     - `description` `TEXT NOT NULL`
     - `price_inr` `NUMERIC(10, 2) NOT NULL CHECK (price_inr >= 0)`
+    - `discount_percent` `NUMERIC(5, 2) NOT NULL DEFAULT 0.00 CHECK (discount_percent BETWEEN 0 AND 90)`
+    - `cost_price_inr` `NUMERIC(10, 2) NOT NULL DEFAULT 0.00 CHECK (cost_price_inr >= 0)` (admin-only for P&L profit/loss)
     - `weight_grams` `INTEGER NOT NULL CHECK (weight_grams > 0)`
     - `ingredients` `TEXT NOT NULL`
     - `benefits` `TEXT NOT NULL`
@@ -203,9 +207,22 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
     - `customer_mobile_snapshot` `TEXT NOT NULL` (Fernet encrypted at rest)
     - `shipping_address_snapshot` `JSONB / JSON NOT NULL` (Fernet-encrypted `{"_enc": ...}` snapshot of delivery address at purchase time via `ProtectedJSON`)
     - `subtotal_inr` `NUMERIC(10, 2) NOT NULL CHECK (subtotal_inr >= 0)`
+    - `discount_inr` `NUMERIC(10, 2) NOT NULL DEFAULT 0.00 CHECK (discount_inr >= 0)`
+    - `coupon_code` `VARCHAR(40) NULL`
+    - `coupon_discount_percent` `NUMERIC(5, 2) NULL`
     - `shipping_charge_inr` `NUMERIC(10, 2) NOT NULL CHECK (shipping_charge_inr >= 0)`
     - `total_inr` `NUMERIC(10, 2) NOT NULL CHECK (total_inr >= 0)`
     - `status` `VARCHAR(30) NOT NULL CHECK (status IN ('order_placed', 'order_confirmed', 'processing', 'shipped', 'out_for_delivery', 'delivered', 'cancelled'))` (indexed)
+    - `tracking_stage` `VARCHAR(60) NULL` (`Confirmed`, `Packing`, `Shipped`, `Near Your Location / Out for Delivery`, `Delivered`)
+    - `tracking_location` `VARCHAR(200) NULL`
+    - `expected_delivery_date`, `confirmed_at`, `delivered_at` `TIMESTAMPTZ NULL`
+    - `assigned_delivery_user_id` `UUID NULL REFERENCES users(id) ON DELETE SET NULL` (assigned `order_staff` delivery agent)
+    - `delivery_otp_encrypted` `TEXT NULL` (Fernet-encrypted active 6-digit OTP exposed strictly to owning customer APIs)
+    - `delivery_otp_hash` `VARCHAR(128) NULL` (`HMAC-SHA512` digest for constant-time delivery person OTP verification)
+    - `delivery_otp_generated_at`, `delivery_otp_verified_at` `TIMESTAMPTZ NULL`
+    - `delivery_otp_attempts` `INTEGER NOT NULL DEFAULT 0`
+    - `delivery_override_reason` `VARCHAR(255) NULL` (`super_admin` emergency override note)
+    - `gps_latitude`, `gps_longitude` `NUMERIC(10, 7) NULL`, `gps_verified` `BOOLEAN NOT NULL DEFAULT FALSE`
     - `payment_method` `VARCHAR(30) NOT NULL CHECK (payment_method IN ('cod', 'upi_manual', 'gateway'))`
     - `payment_status` `VARCHAR(30) NOT NULL CHECK (payment_status IN ('pending_collection', 'verification_pending', 'paid', 'failed', 'refunded'))`
     - `customer_notes` `VARCHAR(500) NULL`
@@ -218,7 +235,9 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
     - `product_id` `UUID NOT NULL REFERENCES products(id) ON DELETE RESTRICT`
     - `product_name_snapshot` `VARCHAR(150) NOT NULL`
     - `weight_grams_snapshot` `INTEGER NOT NULL`
+    - `original_unit_price_inr` `NUMERIC(10, 2) NULL`
     - `unit_price_inr` `NUMERIC(10, 2) NOT NULL CHECK (unit_price_inr >= 0)`
+    - `unit_cost_inr` `NUMERIC(10, 2) NOT NULL DEFAULT 0.00`
     - `quantity` `INTEGER NOT NULL CHECK (quantity > 0)`
     - `line_total_inr` `NUMERIC(10, 2) NOT NULL CHECK (line_total_inr >= 0)`
 
@@ -238,6 +257,7 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
     - `order_id` `UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE` (indexed)
     - `status` `VARCHAR(30) NOT NULL`
     - `note` `VARCHAR(300) NULL`
+    - `location` `VARCHAR(200) NULL`
     - `changed_by_user_id` `UUID NULL REFERENCES users(id) ON DELETE SET NULL`
     - `created_at` `TIMESTAMPTZ NOT NULL`
 
@@ -278,22 +298,66 @@ All primary keys use `UUID` (generated cleanly via `uuid.uuid4` / PostgreSQL `ge
 24. **`newsletter_subscribers`** (used only if newsletter feature is enabled in `store_settings`)
     - `id` `UUID PK`
     - `email` `TEXT NOT NULL` (Fernet encrypted at rest)
-    - `email_hash` `VARCHAR(64) NOT NULL UNIQUE` (`HMAC-SHA256` indexed digest `ix_newsletter_subscribers_email_hash`)
+
+### 2.5 Homepage Media & Merchandising Sections (Migration `0005_homepage_sections`)
+
+25. **`home_banners`**
+    - `id` `UUID PK`
+    - `title` `VARCHAR(160) NOT NULL`, `heading` `VARCHAR(200) NULL`, `subtext` `VARCHAR(400) NULL`
+    - `button_label` `VARCHAR(80) NULL`, `button_link` `VARCHAR(500) NULL`
+    - `desktop_image_path` `VARCHAR(500) NOT NULL`, `mobile_image_path` `VARCHAR(500) NULL`, `alt_text` `VARCHAR(255) NOT NULL`
+    - `display_order` `INTEGER NOT NULL DEFAULT 0`, `is_active` `BOOLEAN NOT NULL DEFAULT TRUE`
+    - `starts_at`, `ends_at` `TIMESTAMPTZ NULL`, `created_at`, `updated_at` `TIMESTAMPTZ NOT NULL`
+    - Index: `ix_home_banners_active_order (is_active, display_order)`
+
+26. **`ticker_items`**
+    - `id` `UUID PK`
+    - `item_type` `VARCHAR(20) NOT NULL CHECK (item_type IN ('text', 'product', 'offer', 'coupon'))`
+    - `label` `VARCHAR(200) NOT NULL`, `link_url` `VARCHAR(500) NULL`
+    - `product_id` `UUID NULL REFERENCES products(id) ON DELETE SET NULL`
+    - `coupon_id` `UUID NULL REFERENCES coupons(id) ON DELETE SET NULL`
+    - `display_order` `INTEGER NOT NULL DEFAULT 0`, `is_active` `BOOLEAN NOT NULL DEFAULT TRUE`
+    - `starts_at`, `ends_at` `TIMESTAMPTZ NULL`, `created_at`, `updated_at` `TIMESTAMPTZ NOT NULL`
+    - Index: `ix_ticker_items_active_order (is_active, display_order)`
+
+27. **`home_videos`**
+    - `id` `UUID PK`
+    - `title` `VARCHAR(160) NOT NULL`
+    - `product_id` `UUID NULL REFERENCES products(id) ON DELETE SET NULL`
+    - `source_path`, `webm_path`, `mp4_path`, `poster_path` `VARCHAR(500) NULL`
+    - `custom_poster` `BOOLEAN NOT NULL DEFAULT FALSE`, `duration_seconds` `FLOAT NULL`
+    - `processing_status` `VARCHAR(20) NOT NULL CHECK (processing_status IN ('uploading', 'converting', 'ready', 'failed'))`
+    - `processing_error` `VARCHAR(500) NULL`
+    - `display_order` `INTEGER NOT NULL DEFAULT 0`, `is_active` `BOOLEAN NOT NULL DEFAULT TRUE`
+    - `created_at`, `updated_at` `TIMESTAMPTZ NOT NULL`
+    - Index: `ix_home_videos_active_status_order (is_active, processing_status, display_order)`
+
+- **`store_settings` additions (`0005_homepage_sections`):** `home_banners_enabled`, `home_banner_autoplay_seconds`, `home_banner_show_arrows`, `home_banner_show_dots`, `home_ticker_enabled`, `home_ticker_direction`, `home_ticker_speed_seconds`, `home_ticker_separator`, `home_videos_enabled`, `home_video_visible_count`, `home_video_autoplay_seconds`.
+- **RBAC permission addition:** `homepage.manage` granted to `super_admin` and `store_manager`.
+    - `email_hash` `VARCHAR(128) NOT NULL UNIQUE` (`HMAC-SHA512` indexed digest `ix_newsletter_subscribers_email_hash`)
     - `created_at` `TIMESTAMPTZ NOT NULL`
 
 25. **`store_settings`**
     - `id` `INTEGER PK CHECK (id = 1)` (singleton configuration row)
-    - `business_name` `VARCHAR(150) NOT NULL DEFAULT 'Karnatik Organics'`
-    - `business_email` `VARCHAR(255) NOT NULL DEFAULT ''`
-    - `business_phone` `VARCHAR(30) NOT NULL DEFAULT ''`
-    - `whatsapp_number` `VARCHAR(30) NOT NULL DEFAULT ''`
-    - `business_address` `TEXT NOT NULL DEFAULT 'Karnataka, India'`
+    - `business_name`, `business_email`, `business_phone`, `whatsapp_number`, `business_address`
     - `shipping_fee_inr` `NUMERIC(10, 2) NOT NULL DEFAULT 60.00`
     - `free_shipping_threshold_inr` `NUMERIC(10, 2) NOT NULL DEFAULT 799.00`
-    - `cod_enabled` `BOOLEAN NOT NULL DEFAULT TRUE`
-    - `upi_manual_enabled` `BOOLEAN NOT NULL DEFAULT FALSE`
-    - `upi_vpa` `VARCHAR(120) NOT NULL DEFAULT ''`
-    - `upi_payee_name` `VARCHAR(120) NOT NULL DEFAULT 'Karnatik Organics'`
-    - `newsletter_enabled` `BOOLEAN NOT NULL DEFAULT FALSE`
-    - `google_maps_embed_url` `VARCHAR(500) NOT NULL DEFAULT ''`
+    - `cod_enabled`, `upi_manual_enabled`, `upi_vpa`, `upi_payee_name`, `newsletter_enabled`, `google_maps_embed_url`
+    - `reservation_hold_minutes` `INTEGER NOT NULL DEFAULT 15` (10–15 min low-stock checkout lock duration)
+    - `crm_reminder_min_days` `INTEGER NOT NULL DEFAULT 10`, `crm_reminder_max_days` `INTEGER NOT NULL DEFAULT 25`
+    - `ntfy_topic_url`, `promo_banner_enabled`, `promo_banner_text`, `promo_offer_percent`, `promo_offer_code`, `promo_starts_at`, `promo_ends_at`, `support_hours`, `support_notes`
     - `updated_at` `TIMESTAMPTZ NOT NULL`
+
+### 2.5 Added Commerce, Locking, CRM, Investment & Delivery OTP Tables (`0003` & `0004_invest_otp_offer`)
+
+26. **`wishlist_items`** — Saved favorite products per customer (`UNIQUE (user_id, product_id)`).
+27. **`inventory_reservations`** — Exclusive 10–15 minute low-stock checkout holds (`status IN ('active', 'converted', 'released', 'expired')`, `expires_at`).
+28. **`coupons`** & **`coupon_redemptions`** — Festival / limited-member promo codes (`discount_mode IN ('fixed', 'lucky_range')`, e.g. 10%–15%, `max_redemptions`, `single_use_per_user`).
+29. **`customer_payment_preferences`** — Saved non-sensitive customer payment method & encrypted UPI ID (never card/CVV/bank secrets).
+30. **`admin_notifications`** & **`customer_notifications`** — Order placed alerts (with encrypted customer name/mobile & soap count), order status/delivery updates, and CRM reminders.
+31. **`crm_followups`** — Two-stage reorder reminder schedule (`reminder_1_due_at` at Day 10, `reminder_2_due_at` at Day 22 inside the 10–25 day window) linked to customer mobile number and soaps ordered.
+32. **`investment_records`** — Super-Admin capital & soap batch expense ledger (`title`, `category IN ('raw_materials', 'packaging', 'equipment', 'marketing', 'operations', 'other')`, `amount_inr`, `notes`, `invested_at`, `created_by_user_id`) added in `0004_invest_otp_offer`.
+
+### 2.6 Festival Themes Table (`0008_festival_themes`)
+
+33. **`festival_themes`** — Admin-controlled seasonal storefront themes (`id`, unique `slug`, `name`, `greeting_text`, `starts_at`, `ends_at`, `is_active`, `priority`, hex colours `primary_color`, `accent_color`, `surface_tint`, `banner_bg_color`, `banner_text_color`, `effect_type`, `effect_intensity`, `snow_pile_enabled`, `corner_art`, `banner_image_path`, `offer_label`, `offer_link`, `is_builtin`, `created_at`, `updated_at`). Index: `ix_festival_themes_active_priority`. Seeded idempotently with 24 built-in Indian/seasonal festivals (inactive by default).

@@ -1,15 +1,17 @@
 """Admin customer management endpoints (strictly excludes password hashes and tokens)."""
 
+import math
 import uuid
 from decimal import Decimal
 from typing import Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import AdminPrincipal, require_csrf, require_permission, write_audit_log
 from app.core.database import get_db, utcnow
+from app.core.security import hash_lookup_key
 from app.models.order import Order, OrderItem
 from app.models.user import CustomerProfile, User, UserSession
 from app.schemas.admin import (
@@ -24,36 +26,66 @@ router = APIRouter(prefix="/admin/customers", tags=["admin-customers"])
 
 @router.get("", response_model=List[AdminCustomerSummaryOut])
 def list_customers(
+    response: Response,
     search: Optional[str] = Query(default=None, max_length=120),
     is_active: Optional[bool] = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=100),
     _principal: AdminPrincipal = Depends(require_permission("customers.read")),
     db: Session = Depends(get_db),
 ) -> List[AdminCustomerSummaryOut]:
-    """List customer accounts without ever exposing password hashes or tokens."""
+    """List customer accounts with SQL pagination & indexed blind-index lookup (no full-table PII scans)."""
+    filters = [User.user_type == "customer"]
+    if is_active is not None:
+        filters.append(User.is_active.is_(is_active))
+
+    join_profile = False
+    if search and search.strip():
+        raw = search.strip()
+        if "@" in raw:
+            filters.append(User.email_hash == hash_lookup_key(raw.lower(), purpose="email"))
+        else:
+            digits = "".join(ch for ch in raw if ch.isdigit())
+            parsed_uuid: Optional[uuid.UUID] = None
+            try:
+                parsed_uuid = uuid.UUID(raw)
+            except ValueError:
+                pass
+            if parsed_uuid is not None:
+                filters.append(User.id == parsed_uuid)
+            elif len(digits) >= 7:
+                join_profile = True
+                filters.append(
+                    CustomerProfile.mobile_hash == hash_lookup_key(raw, purpose="mobile")
+                )
+            else:
+                # Encrypted PII names cannot be indexed with LIKE at 100k scale; return empty for exact-only miss
+                response.headers["X-Total-Count"] = "0"
+                response.headers["X-Page"] = str(page)
+                response.headers["X-Page-Size"] = str(page_size)
+                response.headers["X-Total-Pages"] = "1"
+                return []
+
+    count_stmt = select(func.count(User.id)).select_from(User)
     stmt = (
         select(User)
         .options(joinedload(User.customer_profile))
-        .where(User.user_type == "customer")
-        .order_by(User.created_at.desc())
+        .order_by(User.created_at.desc(), User.id.asc())
     )
-    if is_active is not None:
-        stmt = stmt.where(User.is_active.is_(is_active))
+    if join_profile:
+        count_stmt = count_stmt.join(CustomerProfile, CustomerProfile.user_id == User.id)
+        stmt = stmt.join(CustomerProfile, CustomerProfile.user_id == User.id)
 
-    users = db.execute(stmt).unique().scalars().all()
-    if search and search.strip():
-        term_lower = search.strip().lower()
-        users = [
-            u
-            for u in users
-            if term_lower in u.email.lower()
-            or (
-                u.customer_profile is not None
-                and (
-                    term_lower in u.customer_profile.full_name.lower()
-                    or term_lower in u.customer_profile.mobile_number.lower()
-                )
-            )
-        ]
+    total_count = int(db.execute(count_stmt.where(*filters)).scalar() or 0)
+    total_pages = max(1, math.ceil(total_count / page_size)) if total_count > 0 else 1
+    offset = (page - 1) * page_size
+    users = db.execute(stmt.where(*filters).offset(offset).limit(page_size)).unique().scalars().all()
+
+    response.headers["X-Total-Count"] = str(total_count)
+    response.headers["X-Page"] = str(page)
+    response.headers["X-Page-Size"] = str(page_size)
+    response.headers["X-Total-Pages"] = str(total_pages)
+
     if not users:
         return []
 

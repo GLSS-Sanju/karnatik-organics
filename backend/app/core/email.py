@@ -14,7 +14,7 @@ def send_email_if_configured(to_email: str, subject: str, body_text: str) -> Dic
     """Send plain-text notification email if SMTP settings are configured."""
     settings = get_settings()
     if not settings.smtp_configured:
-        logger.info("SMTP not configured; skipped outbound email to %s (%s).", to_email, subject)
+        logger.info("SMTP not configured; skipped outbound email.")
         return {"delivered": False, "reason": "smtp_not_configured"}
 
     msg = EmailMessage()
@@ -32,5 +32,5 @@ def send_email_if_configured(to_email: str, subject: str, body_text: str) -> Dic
             client.send_message(msg)
         return {"delivered": True, "reason": "sent"}
     except Exception as exc:  # noqa: BLE001
-        logger.warning("SMTP delivery failed for %s: %s", to_email, type(exc).__name__)
+        logger.warning("SMTP delivery failed (%s).", type(exc).__name__)
         return {"delivered": False, "reason": "smtp_error"}
