@@ -147,6 +147,48 @@ def test_csrf_required_on_mutations(test_env):
         assert bad_origin.status_code == 403
         assert bad_origin.json()["error"]["message"] == "Untrusted request origin."
 
+        # Spoofed X-Forwarded-Host outside Vercel is still rejected
+        spoofed = tc.post(
+            "/api/v1/auth/login",
+            headers={
+                "X-CSRF-Token": csrf_token,
+                "Origin": "https://evil.example",
+                "X-Forwarded-Host": "evil.example",
+                "X-Forwarded-Proto": "https",
+            },
+            json={"email": "nobody@example.com", "password": "StrongUser@2026"},
+        )
+        assert spoofed.status_code == 403
+        assert spoofed.json()["error"]["message"] == "Untrusted request origin."
+
+
+def test_vercel_same_origin_trusted_in_csrf(monkeypatch, test_env):
+    from starlette.requests import Request
+    from app.api.deps import _is_trusted_origin
+
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("VERCEL_PROJECT_PRODUCTION_URL", "karnatik-organics-s1ql.vercel.app")
+
+    # Direct match via Vercel deployment URL env var
+    assert _is_trusted_origin("https://karnatik-organics-s1ql.vercel.app") is True
+    assert _is_trusted_origin("https://evil.example") is False
+
+    # Same-origin preview deployment matching Vercel forwarded host/proto
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/api/v1/auth/login",
+        "headers": [
+            (b"host", b"internal.service"),
+            (b"x-forwarded-host", b"karnatik-organics-preview.vercel.app"),
+            (b"x-forwarded-proto", b"https"),
+        ],
+    }
+    req = Request(scope)
+    assert _is_trusted_origin("https://karnatik-organics-preview.vercel.app", req) is True
+    assert _is_trusted_origin("https://evil.example", req) is False
+
 
 def test_password_reset_single_use_and_non_enumerating(client: TestClient):
     _register_customer(client, "resetme@example.com")

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import ipaddress
+import os
 from typing import Any, Callable, Dict, Optional, Set
 from urllib.parse import urlparse
 
@@ -82,7 +83,7 @@ def clear_auth_cookies(response: Response, cookie_name: str) -> None:
     )
 
 
-def _is_trusted_origin(origin_header: str) -> bool:
+def _is_trusted_origin(origin_header: str, request: Optional[Request] = None) -> bool:
     settings = get_settings()
     parsed = urlparse(origin_header)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -90,8 +91,34 @@ def _is_trusted_origin(origin_header: str) -> bool:
     origin_norm = f"{parsed.scheme}://{parsed.netloc}".lower()
     allowed = {o.lower() for o in settings.cors_origins_list}
     allowed.add(settings.public_base_url.rstrip("/").lower())
+    for env_key in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+        env_host = os.getenv(env_key, "").strip().rstrip("/").lower()
+        if env_host:
+            if env_host.startswith(("http://", "https://")):
+                allowed.add(env_host)
+            else:
+                allowed.add(f"https://{env_host}")
     if origin_norm in allowed:
         return True
+    if request is not None:
+        is_vercel = os.getenv("VERCEL") == "1"
+        candidate_hosts = []
+        raw_host = (request.headers.get("host") or "").strip().lower()
+        if raw_host:
+            candidate_hosts.append(raw_host)
+        if is_vercel:
+            fwd_host = (request.headers.get("x-forwarded-host") or "").split(",")[0].strip().lower()
+            if fwd_host:
+                candidate_hosts.append(fwd_host)
+        candidate_schemes = {request.url.scheme.lower()}
+        if is_vercel:
+            fwd_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+            if fwd_proto in ("http", "https"):
+                candidate_schemes.add(fwd_proto)
+        for host in candidate_hosts:
+            for scheme in candidate_schemes:
+                if origin_norm == f"{scheme}://{host}":
+                    return True
     if not settings.is_production:
         host = (parsed.hostname or "").lower()
         if host in {"localhost", "testserver"}:
@@ -115,7 +142,7 @@ def require_csrf(
         return
 
     origin = request.headers.get("origin") or request.headers.get("referer")
-    if origin and not _is_trusted_origin(origin):
+    if origin and not _is_trusted_origin(origin, request):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Untrusted request origin.",
