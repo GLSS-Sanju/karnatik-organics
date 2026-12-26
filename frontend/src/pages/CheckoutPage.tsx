@@ -2,14 +2,15 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
-  CheckCircle2,
   Clock,
-  LocateFixed,
-  MapPin,
   ShieldCheck,
   Tag,
 } from 'lucide-react';
 import { apiFetch, formatInr } from '../api/client';
+import {
+  AddressLocationVerifier,
+  type LocationVerificationState,
+} from '../components/AddressLocationVerifier';
 import { SEOHead } from '../components/SEOHead';
 import { useCustomerAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -57,13 +58,20 @@ export function CheckoutPage() {
   const [holdMessage, setHoldMessage] = useState('');
   const [reserving, setReserving] = useState(false);
 
-  // Delivery GPS / PIN location verification
+  // Delivery GPS / Map / Address match verification
   const [gpsLat, setGpsLat] = useState<number | null>(null);
   const [gpsLng, setGpsLng] = useState<number | null>(null);
   const [gpsVerified, setGpsVerified] = useState(false);
-  const [locationVerifying, setLocationVerifying] = useState(false);
   const [locationResult, setLocationResult] = useState<LocationVerifyResult | null>(null);
-  const [locationError, setLocationError] = useState('');
+  const [locationConfirmed, setLocationConfirmed] = useState(false);
+
+  const handleLocationStateChange = useCallback((state: LocationVerificationState) => {
+    setGpsLat(state.gpsLat);
+    setGpsLng(state.gpsLng);
+    setGpsVerified(state.gpsVerified);
+    setLocationResult(state.result);
+    setLocationConfirmed(state.confirmed);
+  }, []);
 
   // Coupon state
   const [couponInput, setCouponInput] = useState('');
@@ -153,86 +161,27 @@ export function CheckoutPage() {
     return () => window.clearInterval(timerId);
   }, [hold]);
 
-  useEffect(() => {
-    setLocationResult(null);
-    setLocationError('');
-    setGpsVerified(false);
-    setGpsLat(null);
-    setGpsLng(null);
-  }, [selectedAddressId, postalCode, stateName]);
-
-  const handleVerifyLocation = async (useGps: boolean) => {
+  const activeDeliveryAddress = (() => {
     const selectedAddr = addresses.find((a) => a.id === selectedAddressId);
-    const activePin =
-      selectedAddressId !== 'new' && selectedAddr ? selectedAddr.postal_code : postalCode.trim();
-    const activeState =
-      selectedAddressId !== 'new' && selectedAddr ? selectedAddr.state : stateName.trim();
-
-    if (!/^[1-9][0-9]{5}$/.test(activePin)) {
-      setLocationError('Enter or select a valid 6-digit Indian PIN code before verifying.');
-      return;
+    if (selectedAddressId !== 'new' && selectedAddr) {
+      return {
+        address_line1: selectedAddr.address_line1,
+        address_line2: selectedAddr.address_line2,
+        landmark: selectedAddr.landmark,
+        city: selectedAddr.city,
+        state: selectedAddr.state,
+        postal_code: selectedAddr.postal_code,
+      };
     }
-
-    setLocationError('');
-    setLocationVerifying(true);
-
-    const submitVerification = async (lat: number | null, lng: number | null) => {
-      try {
-        const res = await apiFetch<LocationVerifyResult>('/api/v1/checkout/verify-location', {
-          method: 'POST',
-          body: JSON.stringify({
-            postal_code: activePin,
-            state: activeState || 'Karnataka',
-            gps_latitude: lat,
-            gps_longitude: lng,
-          }),
-        });
-        setLocationResult(res);
-        setGpsLat(lat);
-        setGpsLng(lng);
-        setGpsVerified(Boolean(res.gps_verified));
-        if (!res.serviceable) {
-          setLocationError(res.message);
-        } else {
-          showToast(res.message, 'success');
-        }
-      } catch (err) {
-        setLocationResult(null);
-        setLocationError(
-          err instanceof Error ? err.message : 'Unable to verify delivery location.'
-        );
-      } finally {
-        setLocationVerifying(false);
-      }
+    return {
+      address_line1: line1,
+      address_line2: line2,
+      landmark,
+      city,
+      state: stateName,
+      postal_code: postalCode,
     };
-
-    if (!useGps) {
-      await submitVerification(null, null);
-      return;
-    }
-
-    if (!navigator.geolocation) {
-      setLocationVerifying(false);
-      setLocationError('Browser GPS is unavailable here. Use "Verify PIN Only" instead.');
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        void submitVerification(
-          Number(pos.coords.latitude.toFixed(6)),
-          Number(pos.coords.longitude.toFixed(6))
-        );
-      },
-      () => {
-        setLocationVerifying(false);
-        setLocationError(
-          'GPS permission denied or timed out. Allow location access or use "Verify PIN Only".'
-        );
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-    );
-  };
+  })();
 
   const handleApplyCoupon = async () => {
     const code = couponInput.trim().toUpperCase();
@@ -277,8 +226,10 @@ export function CheckoutPage() {
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!locationResult?.serviceable) {
-      setError('Please verify your delivery PIN or GPS location before placing your order.');
+    if (!locationResult?.serviceable || !locationConfirmed) {
+      setError(
+        'Please verify your delivery address on the map and confirm both locations are correct before placing your order.'
+      );
       return;
     }
     setError('');
@@ -596,56 +547,21 @@ export function CheckoutPage() {
               )}
             </section>
 
-            {/* GPS & Serviceability Verification */}
-            <section className="card-surface p-6">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-xl font-bold">2. Delivery Location &amp; GPS Verification</h2>
-                  <p className="mt-1 text-xs text-[var(--text-muted)]">
-                    Verify serviceability with browser GPS or PIN code before confirming your
-                    order.
-                  </p>
-                </div>
-                {locationResult?.serviceable && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    {locationResult.gps_verified ? 'GPS + PIN Verified' : 'PIN Verified'}
-                  </span>
-                )}
-              </div>
-
-              <div className="mt-4 flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  onClick={() => void handleVerifyLocation(true)}
-                  disabled={locationVerifying}
-                  className="btn-primary px-4 py-2 text-xs"
-                >
-                  <LocateFixed className="h-4 w-4" />
-                  {locationVerifying ? 'Verifying...' : 'Verify GPS Location'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleVerifyLocation(false)}
-                  disabled={locationVerifying}
-                  className="btn-outline px-4 py-2 text-xs"
-                >
-                  <MapPin className="h-4 w-4" />
-                  Verify PIN Only
-                </button>
-              </div>
-
-              {locationResult && locationResult.serviceable && (
-                <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
-                  {locationResult.message} ({locationResult.region_label})
-                </p>
-              )}
-              {locationError && (
-                <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-900">
-                  {locationError}
-                </p>
-              )}
-            </section>
+            {/* GPS, Map & Address Similarity Verification */}
+            <AddressLocationVerifier
+              heading="2. Delivery Location, Map & GPS Confirmation"
+              address={activeDeliveryAddress}
+              onVerifiedChange={handleLocationStateChange}
+              onApplyMapAddress={
+                selectedAddressId === 'new'
+                  ? (patch) => {
+                      if (patch.postal_code) setPostalCode(patch.postal_code);
+                      if (patch.city) setCity(patch.city);
+                      if (patch.address_line1) setLine1(patch.address_line1);
+                    }
+                  : undefined
+              }
+            />
 
             {/* Payment Method */}
             <section className="card-surface p-6">
@@ -843,15 +759,17 @@ export function CheckoutPage() {
                 submitting ||
                 holdBlocked ||
                 holdRemainingSec === 0 ||
-                !locationResult?.serviceable
+                !locationResult?.serviceable ||
+                !locationConfirmed
               }
               className="btn-primary mt-6 w-full py-3 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting ? 'Placing Order...' : 'Place Order'}
             </button>
-            {!locationResult?.serviceable && !holdBlocked && (
+            {(!locationResult?.serviceable || !locationConfirmed) && !holdBlocked && (
               <p className="mt-2 text-center text-[11px] text-[var(--text-muted)]">
-                Verify your PIN or GPS location above to enable Place Order.
+                Verify your address on the map and tick Confirm Both Locations above to enable Place
+                Order.
               </p>
             )}
           </div>

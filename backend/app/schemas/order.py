@@ -227,6 +227,10 @@ class CouponValidateOut(BaseModel):
 class LocationVerifyIn(BaseModel):
     postal_code: str = Field(min_length=6, max_length=10)
     state: str = Field(default="Karnataka", max_length=100)
+    city: str = Field(default="", max_length=120)
+    address_line1: str = Field(default="", max_length=255)
+    address_line2: str = Field(default="", max_length=255)
+    landmark: str = Field(default="", max_length=255)
     gps_latitude: Optional[Decimal] = Field(default=None, ge=Decimal("-90"), le=Decimal("90"))
     gps_longitude: Optional[Decimal] = Field(default=None, ge=Decimal("-180"), le=Decimal("180"))
 
@@ -236,3 +240,17 @@ class LocationVerifyOut(BaseModel):
     gps_verified: bool
     region_label: str
     message: str
+    match_status: str = "pin_only"
+    can_confirm: bool = True
+    pin_match: Optional[bool] = None
+    city_match: Optional[bool] = None
+    road_area_match: Optional[bool] = None
+    similarity_score: int = 0
+    map_source: str = "pin_only"
+    map_address: Optional[str] = None
+    map_road: Optional[str] = None
+    map_city: Optional[str] = None
+    map_postal_code: Optional[str] = None
+    match_reasons: List[str] = Field(default_factory=list)
+    google_maps_url: Optional[str] = None
+    google_maps_embed_url: Optional[str] = None

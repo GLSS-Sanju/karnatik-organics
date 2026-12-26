@@ -509,6 +509,20 @@ export interface LocationVerifyResult {
   gps_verified: boolean;
   region_label: string;
   message: string;
+  match_status?: 'matched' | 'partial' | 'mismatch' | 'pin_only' | string;
+  can_confirm?: boolean;
+  pin_match?: boolean | null;
+  city_match?: boolean | null;
+  road_area_match?: boolean | null;
+  similarity_score?: number;
+  map_source?: 'openstreetmap' | 'zone_fallback' | 'pin_only' | string;
+  map_address?: string | null;
+  map_road?: string | null;
+  map_city?: string | null;
+  map_postal_code?: string | null;
+  match_reasons?: string[];
+  google_maps_url?: string | null;
+  google_maps_embed_url?: string | null;
 }
 
 export interface DeliveryAgent {

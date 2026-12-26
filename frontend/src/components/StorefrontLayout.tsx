@@ -165,7 +165,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
           </div>
           {storeInfo.business_phone ? (
             <a
-              href={`tel:${storeInfo.business_phone.replace(/[^+\d]/g, '')}`}
+              href={`tel:${(storeInfo.business_phone || '').replace(/[^+\d]/g, '')}`}
               aria-label={`Call Karnatik Organics on ${storeInfo.business_phone}`}
               className="inline-flex items-center gap-1.5 rounded-full bg-[#214B32] px-3 py-0.5 text-[11px] font-semibold text-[#F8F5EB] ring-1 ring-[#C6A65B]/45 transition-colors hover:bg-[#2a5c3e] hover:text-[#FFFDF6]"
             >
@@ -179,27 +179,27 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
       </div>
 
       <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2.5 px-4 py-3 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:gap-2.5 sm:px-6 lg:px-8">
           <Link
             to="/"
             title={`${storeInfo.business_name} — Feel the real. Be the real.`}
-            className="flex shrink-0 items-center gap-2.5 font-serif text-xl font-bold"
+            className="flex min-w-0 items-center gap-2 font-serif text-base font-bold sm:shrink-0 sm:gap-2.5 sm:text-xl"
           >
-            <picture className="h-10 w-10 shrink-0">
+            <picture className="h-9 w-9 shrink-0 sm:h-10 sm:w-10">
               <source srcSet="/images/brand/logo.webp" type="image/webp" />
               <img
                 src="/images/brand/logo.png"
                 alt={`${storeInfo.business_name} logo`}
                 width={40}
                 height={40}
-                className="h-10 w-10 rounded-full object-contain shadow-sm ring-1 ring-[#C6A65B]/45"
+                className="h-9 w-9 rounded-full object-contain shadow-sm ring-1 ring-[#C6A65B]/45 sm:h-10 sm:w-10"
               />
             </picture>
-            <span className="flex flex-col leading-tight">
-              <span className="tracking-tight text-[#183D27] dark:text-[var(--text-primary)]">
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="truncate tracking-tight text-[#183D27] dark:text-[var(--text-primary)]">
                 {storeInfo.business_name}
               </span>
-              <span className="font-sans text-[11px] font-medium text-[var(--text-muted)]">
+              <span className="truncate font-sans text-[10px] font-medium text-[var(--text-muted)] sm:text-[11px]">
                 Feel the real. Be the real.
               </span>
             </span>
@@ -227,7 +227,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <form onSubmit={handleSearch} className="relative hidden lg:block">
               <label htmlFor="header-search" className="sr-only">
                 Search handmade soaps
@@ -253,7 +253,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={toggleTheme}
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-              className="rounded-full border border-[var(--border-subtle)] p-2 text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+              className="rounded-full border border-[var(--border-subtle)] p-1.5 text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] sm:p-2"
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -261,7 +261,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
             <Link
               to="/cart"
               aria-label={`Shopping cart with ${cart.item_count} items`}
-              className="relative rounded-full border border-[var(--border-subtle)] p-2 text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+              className="relative rounded-full border border-[var(--border-subtle)] p-1.5 text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] sm:p-2"
             >
               <ShoppingBag className="h-4 w-4" />
               <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#183D27] px-1 text-[10px] font-bold text-[#FFFDF6] ring-2 ring-[var(--bg-surface)] dark:bg-[var(--brand-primary)] dark:text-slate-950">
@@ -314,7 +314,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
               aria-label="Toggle mobile menu"
               aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className="rounded-lg border border-[var(--border-subtle)] p-2 md:hidden"
+              className="rounded-lg border border-[var(--border-subtle)] p-1.5 md:hidden sm:p-2"
             >
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -349,7 +349,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
               ))}
               {storeInfo.business_phone && (
                 <a
-                  href={`tel:${storeInfo.business_phone.replace(/[^+\d]/g, '')}`}
+                  href={`tel:${(storeInfo.business_phone || '').replace(/[^+\d]/g, '')}`}
                   onClick={() => setMobileMenuOpen(false)}
                   className="mt-1 inline-flex items-center justify-center gap-2 rounded-full bg-[#183D27] px-4 py-2 text-sm font-semibold text-[#FFFDF6] transition-colors hover:bg-[#214B32]"
                 >
@@ -430,7 +430,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
             <div className="mt-5 flex flex-wrap gap-2">
               {storeInfo.business_phone && (
                 <a
-                  href={`tel:${storeInfo.business_phone.replace(/[^\d+]/g, '')}`}
+                  href={`tel:${(storeInfo.business_phone || '').replace(/[^\d+]/g, '')}`}
                   aria-label="Call Karnatik Organics"
                   className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#214B32] text-[#F8F5EB] ring-1 ring-white/15 transition-colors hover:bg-[#C6A65B] hover:text-[#183D27]"
                 >
@@ -439,7 +439,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
               )}
               {storeInfo.whatsapp_number && (
                 <a
-                  href={`https://wa.me/${storeInfo.whatsapp_number.replace(/\D+/g, '')}`}
+                  href={`https://wa.me/${(storeInfo.whatsapp_number || '').replace(/\D+/g, '')}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Chat on WhatsApp"
@@ -623,7 +623,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
       )}
       {storeInfo.business_phone && (
         <a
-          href={`tel:${storeInfo.business_phone.replace(/[^+\d]/g, '')}`}
+          href={`tel:${(storeInfo.business_phone || '').replace(/[^+\d]/g, '')}`}
           aria-label={`Call Karnatik Organics on ${storeInfo.business_phone}`}
           title={`Call Us: ${storeInfo.business_phone}`}
           className="no-print fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-[#183D27] px-4 py-2.5 text-xs font-semibold text-[#FFFDF6] shadow-lg ring-1 ring-[#C6A65B]/60 transition-transform hover:-translate-y-0.5 hover:bg-[#214B32]"

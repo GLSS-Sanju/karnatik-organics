@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -18,6 +18,10 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import { apiFetch, formatInr } from '../api/client';
+import {
+  AddressLocationVerifier,
+  type LocationVerificationState,
+} from '../components/AddressLocationVerifier';
 import { CustomerLoginCard } from '../components/CustomerLoginCard';
 import { OrderStatusBadge } from '../components/OrderStatusBadge';
 import { SEOHead } from '../components/SEOHead';
@@ -74,6 +78,10 @@ export function CustomerDashboardPage() {
   const [stateName, setStateName] = useState('Karnataka');
   const [postalCode, setPostalCode] = useState('');
   const [addrBusy, setAddrBusy] = useState(false);
+  const [addrLocationConfirmed, setAddrLocationConfirmed] = useState(false);
+  const handleAddrLocationChange = useCallback((state: LocationVerificationState) => {
+    setAddrLocationConfirmed(state.confirmed);
+  }, []);
 
   // Password form
   const [currentPassword, setCurrentPassword] = useState('');
@@ -192,6 +200,13 @@ export function CustomerDashboardPage() {
 
   const handleAddAddress = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!addrLocationConfirmed) {
+      showToast(
+        'Please verify your address on the map and confirm both locations match before saving.',
+        'error'
+      );
+      return;
+    }
     setAddrBusy(true);
     try {
       await apiFetch<Address>('/api/v1/account/addresses', {
@@ -211,6 +226,7 @@ export function CustomerDashboardPage() {
       setLine2('');
       setCity('');
       setPostalCode('');
+      setAddrLocationConfirmed(false);
       setShowAddrForm(false);
       showToast('Delivery address saved.', 'success');
       await loadAccountData();
@@ -731,8 +747,31 @@ export function CustomerDashboardPage() {
                       onChange={(e) => setPostalCode(e.target.value)}
                       className="input-field"
                     />
-                    <div className="sm:col-span-2 flex gap-2">
-                      <button type="submit" disabled={addrBusy} className="btn-primary">
+                    <div className="sm:col-span-2">
+                      <AddressLocationVerifier
+                        compact
+                        heading="Verify & Confirm Delivery Location on Map"
+                        address={{
+                          address_line1: line1,
+                          address_line2: line2,
+                          city,
+                          state: stateName,
+                          postal_code: postalCode,
+                        }}
+                        onVerifiedChange={handleAddrLocationChange}
+                        onApplyMapAddress={(patch) => {
+                          if (patch.postal_code) setPostalCode(patch.postal_code);
+                          if (patch.city) setCity(patch.city);
+                          if (patch.address_line1) setLine1(patch.address_line1);
+                        }}
+                      />
+                    </div>
+                    <div className="sm:col-span-2 flex flex-wrap items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={addrBusy || !addrLocationConfirmed}
+                        className="btn-primary disabled:cursor-not-allowed disabled:opacity-60"
+                      >
                         Save Address
                       </button>
                       <button
@@ -742,6 +781,11 @@ export function CustomerDashboardPage() {
                       >
                         Cancel
                       </button>
+                      {!addrLocationConfirmed && (
+                        <span className="text-[11px] text-[var(--text-muted)]">
+                          Verify &amp; confirm location on the map above to save.
+                        </span>
+                      )}
                     </div>
                   </form>
                 )}

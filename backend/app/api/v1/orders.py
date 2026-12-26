@@ -30,6 +30,7 @@ from app.schemas.order import (
     ReservationHoldOut,
 )
 from app.services.coupon_service import validate_coupon_for_user
+from app.services.location_service import evaluate_address_location_match
 from app.services.order_service import (
     build_cart_response,
     calculate_shipping,
@@ -202,7 +203,7 @@ def verify_delivery_location(
     payload: LocationVerifyIn,
     _customer: User = Depends(get_current_customer),
 ) -> LocationVerifyOut:
-    """Verify Indian PIN code and optional browser GPS coordinates for serviceability."""
+    """Verify Indian PIN code and compare typed address against GPS/map location."""
     pin = payload.postal_code.strip()
     if not _PIN_RE.match(pin):
         raise HTTPException(
@@ -214,24 +215,17 @@ def verify_delivery_location(
     if payload.gps_latitude is not None or payload.gps_longitude is not None:
         validate_gps_coordinates_if_provided(payload.gps_latitude, payload.gps_longitude, True)
 
-    is_karnataka_pin = pin.startswith(("56", "57", "58", "59"))
-    region_label = "Karnataka (Priority Local Dispatch)" if is_karnataka_pin else f"India ({payload.state})"
-    if gps_ok:
-        lat = float(payload.gps_latitude)  # type: ignore[arg-type]
-        lon = float(payload.gps_longitude)  # type: ignore[arg-type]
-        in_karnataka_gps = 11.5 <= lat <= 18.6 and 74.0 <= lon <= 78.6
-        if in_karnataka_gps:
-            region_label = "Karnataka GPS Verified"
-        msg = f"Location verified ({region_label}, PIN {pin}). Ready for order placement."
-    else:
-        msg = f"PIN {pin} verified for {region_label}."
-
-    return LocationVerifyOut(
-        serviceable=True,
-        gps_verified=gps_ok,
-        region_label=region_label,
-        message=msg,
+    result = evaluate_address_location_match(
+        postal_code=pin,
+        state=payload.state,
+        address_line1=payload.address_line1,
+        address_line2=payload.address_line2,
+        landmark=payload.landmark,
+        city=payload.city,
+        gps_latitude=float(payload.gps_latitude) if gps_ok else None,  # type: ignore[arg-type]
+        gps_longitude=float(payload.gps_longitude) if gps_ok else None,  # type: ignore[arg-type]
     )
+    return LocationVerifyOut(**result)
 
 
 @router.post(
