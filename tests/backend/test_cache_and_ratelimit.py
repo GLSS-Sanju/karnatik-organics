@@ -62,3 +62,43 @@ def test_rate_limiter_redis_pipeline_enforcement_and_memory_cap():
         rl.check("login", "1.2.3.4", max_requests=3, window_seconds=60)
     assert exc.value.status_code == 429
     mock_redis.zrem.assert_called_once()
+
+
+def test_get_client_ip_vercel_trusted_and_non_vercel_spoof_blocked(monkeypatch):
+    from starlette.requests import Request
+    from app.core.rate_limit import get_client_ip
+
+    def make_req(client_host: str, headers: dict[str, str]) -> Request:
+        return Request(
+            {
+                "type": "http",
+                "method": "GET",
+                "path": "/api/v1/products",
+                "client": (client_host, 12345),
+                "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
+            }
+        )
+
+    # Non-Vercel direct client cannot spoof X-Real-IP / X-Forwarded-For / X-Vercel-Forwarded-For
+    monkeypatch.delenv("VERCEL", raising=False)
+    spoofed = make_req(
+        "203.0.113.10",
+        {
+            "x-real-ip": "1.1.1.1",
+            "x-vercel-forwarded-for": "2.2.2.2",
+            "x-forwarded-for": "3.3.3.3",
+        },
+    )
+    assert get_client_ip(spoofed) == "203.0.113.10"
+
+    # On Vercel, platform-provided headers resolve real client IP (not shared internal proxy IP)
+    monkeypatch.setenv("VERCEL", "1")
+    v_real = make_req("10.0.0.5", {"x-real-ip": "198.51.100.42"})
+    assert get_client_ip(v_real) == "198.51.100.42"
+
+    v_fwd = make_req("10.0.0.5", {"x-vercel-forwarded-for": "198.51.100.77"})
+    assert get_client_ip(v_fwd) == "198.51.100.77"
+
+    # Rightmost hop in X-Forwarded-For wins over spoofed left hop
+    v_xff = make_req("10.0.0.5", {"x-forwarded-for": "8.8.8.8, 198.51.100.99"})
+    assert get_client_ip(v_xff) == "198.51.100.99"

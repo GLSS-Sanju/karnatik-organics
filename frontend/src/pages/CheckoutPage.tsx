@@ -289,30 +289,46 @@ export function CheckoutPage() {
         body: JSON.stringify(payload),
       });
       if (paymentMethod === 'gateway') {
-        const rzpOrder = await apiFetch<{
-          order_number: string;
-          razorpay_order_id: string;
-          mock_mode: boolean;
-        }>('/api/v1/payments/razorpay/create-order', {
-          method: 'POST',
-          body: JSON.stringify({ order_number: order.order_number }),
-        });
-        if (rzpOrder.mock_mode) {
-          const mockSig = await apiFetch<{
+        try {
+          const rzpOrder = await apiFetch<{
+            order_number: string;
             razorpay_order_id: string;
-            razorpay_payment_id: string;
-            razorpay_signature: string;
-          }>('/api/v1/payments/razorpay/mock-signature', {
+            mock_mode: boolean;
+          }>('/api/v1/payments/razorpay/create-order', {
             method: 'POST',
             body: JSON.stringify({ order_number: order.order_number }),
           });
-          await apiFetch('/api/v1/payments/razorpay/verify', {
-            method: 'POST',
-            body: JSON.stringify({
-              order_number: order.order_number,
-              ...mockSig,
-            }),
-          });
+          if (rzpOrder.mock_mode) {
+            const mockSig = await apiFetch<{
+              razorpay_order_id: string;
+              razorpay_payment_id: string;
+              razorpay_signature: string;
+            }>('/api/v1/payments/razorpay/mock-signature', {
+              method: 'POST',
+              body: JSON.stringify({ order_number: order.order_number }),
+            });
+            await apiFetch('/api/v1/payments/razorpay/verify', {
+              method: 'POST',
+              body: JSON.stringify({
+                order_number: order.order_number,
+                ...mockSig,
+              }),
+            });
+          } else {
+            showToast(
+              `Order ${order.order_number} created. Complete online payment when Razorpay Checkout opens.`,
+              'info',
+            );
+          }
+        } catch (payErr) {
+          showToast(
+            payErr instanceof Error
+              ? payErr.message
+              : 'Online payment is currently unavailable. Please choose COD or UPI.',
+            'error',
+          );
+          navigate(`/order-confirmation/${order.order_number}`);
+          return;
         }
       }
       try {
@@ -668,7 +684,7 @@ export function CheckoutPage() {
                     <p className="text-xs text-[var(--text-muted)]">
                       Server-side HMAC-SHA256 verified checkout with duplicate-payment protection.
                       {!storeInfo.payment_gateway_enabled &&
-                        ' Running in safe test/mock mode while live Razorpay keys are blank.'}
+                        ' Requires Razorpay keys configured on the server (mock payments are disabled by default).'}
                     </p>
                   </div>
                 </label>

@@ -23,10 +23,10 @@ export function useCookieConsent() {
     });
   }, []);
 
-  const updateConsent = async (analytics: boolean, thirdPartyMaps: boolean) => {
+  const updateConsent = async (thirdPartyMaps: boolean) => {
     const next: CookieConsentState = {
       essential: true,
-      analytics,
+      analytics: false,
       thirdPartyMaps,
       decidedAt: new Date().toISOString(),
     };
@@ -41,7 +41,6 @@ export function useCookieConsent() {
 export function CookieConsentBanner() {
   const { consent, loaded, updateConsent } = useCookieConsent();
   const [customize, setCustomize] = useState(false);
-  const [analytics, setAnalytics] = useState(false);
   const [thirdPartyMaps, setThirdPartyMaps] = useState(true);
 
   const visible = loaded && !consent;
@@ -74,8 +73,8 @@ export function CookieConsentBanner() {
               Strictly Necessary Security Cookies &amp; Privacy Controls
             </p>
             <p className="mt-1 leading-relaxed text-[#E4DFCE]">
-              Essential HttpOnly session and CSRF cookies keep your cart and login secure. Optional
-              analytics and third-party Google Maps embeds require your consent. See our{' '}
+              Essential HttpOnly session and CSRF cookies keep your cart and login secure. Third-party
+              Google Maps embeds require your consent. See our{' '}
               <Link to="/privacy" className="underline text-[#C6A65B]">
                 Privacy Policy
               </Link>{' '}
@@ -98,14 +97,14 @@ export function CookieConsentBanner() {
           </button>
           <button
             type="button"
-            onClick={() => void updateConsent(false, false)}
+            onClick={() => void updateConsent(false)}
             className="rounded-full border border-white/25 px-3 py-1.5 font-semibold text-[#F8F5EB] hover:bg-white/10"
           >
             Essential Only
           </button>
           <button
             type="button"
-            onClick={() => void updateConsent(true, true)}
+            onClick={() => void updateConsent(true)}
             className="rounded-full bg-[#C6A65B] px-4 py-1.5 font-bold text-[#9C2220] hover:bg-[#d6b76c]"
           >
             Accept All
@@ -122,14 +121,6 @@ export function CookieConsentBanner() {
             <label className="inline-flex items-center gap-1.5 cursor-pointer">
               <input
                 type="checkbox"
-                checked={analytics}
-                onChange={(e) => setAnalytics(e.target.checked)}
-              />
-              Local Usage Analytics
-            </label>
-            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
                 checked={thirdPartyMaps}
                 onChange={(e) => setThirdPartyMaps(e.target.checked)}
               />
@@ -138,7 +129,7 @@ export function CookieConsentBanner() {
           </div>
           <button
             type="button"
-            onClick={() => void updateConsent(analytics, thirdPartyMaps)}
+            onClick={() => void updateConsent(thirdPartyMaps)}
             className="rounded-full bg-white px-3.5 py-1 font-bold text-[#9C2220]"
           >
             Save Preferences

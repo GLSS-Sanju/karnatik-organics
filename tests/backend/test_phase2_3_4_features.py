@@ -141,9 +141,92 @@ def test_live_gst_breakdown_on_cart(test_env):
     assert Decimal(cart["cgst_inr"]) + Decimal(cart["sgst_inr"]) == Decimal(cart["total_gst_inr"])
 
 
-def test_mocked_razorpay_success_failure_double_pay_webhook_and_refund(test_env):
+def test_mock_payments_blocked_by_default_even_in_development(test_env, monkeypatch):
+    """Ensure blank Razorpay keys + default APP_ENV=development NEVER allow fake paid orders."""
+    app = create_app()
+    assert get_settings().is_production is False
+    assert get_settings().allow_mock_payments is False
+    assert get_settings().mock_payments_allowed is False
+
+    cust = _register_customer(app, "nomock@example.com", "No Mock", "9876503333")
+    products = cust.get("/api/v1/products").json()
+
+    # Checkout with online gateway is blocked when neither live keys nor ALLOW_MOCK_PAYMENTS=true
+    addr = {
+        "recipient_name": "No Mock",
+        "mobile_number": "9876503333",
+        "address_line1": "10 Main Road Basavana Ganguru",
+        "city": "Shivamogga",
+        "state": "Karnataka",
+        "postal_code": "577204",
+        "is_default": True,
+    }
+    assert cust.post("/api/v1/cart/items", json={"product_id": products[0]["id"], "quantity": 1}).status_code == 200
+    blocked_checkout = cust.post(
+        "/api/v1/checkout",
+        json={"new_address": addr, "save_new_address": True, "payment_method": "gateway"},
+    )
+    assert blocked_checkout.status_code == 400
+
+    # Place a COD order and prove /mock-signature is strictly forbidden (403), create-order fails clearly (503),
+    # and webhooks signed with the public mock secret are rejected (400)
+    cod = cust.post(
+        "/api/v1/checkout",
+        json={"new_address": addr, "save_new_address": False, "payment_method": "cod"},
+    )
+    assert cod.status_code == 201, cod.text
+    order_num = cod.json()["order_number"]
+    assert (
+        cust.post("/api/v1/payments/razorpay/mock-signature", json={"order_number": order_num}).status_code
+        == 403
+    )
+    assert (
+        cust.post("/api/v1/payments/razorpay/create-order", json={"order_number": order_num}).status_code
+        == 503
+    )
+    import hashlib, hmac
+    wh_body = json.dumps({"event": "payment.captured"}).encode("utf-8")
+    forged_mock_sig = hmac.new(
+        b"mock_razorpay_secret_not_for_production", wh_body, hashlib.sha256
+    ).hexdigest()
+    assert (
+        get_new_client(app).post(
+            "/api/v1/payments/razorpay/webhook",
+            content=wh_body,
+            headers={"Content-Type": "application/json", "X-Razorpay-Signature": forged_mock_sig},
+        ).status_code
+        == 400
+    )
+
+    # Even if ALLOW_MOCK_PAYMENTS=true, APP_ENV=production MUST still refuse mock payments
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("ALLOW_MOCK_PAYMENTS", "true")
+    get_settings.cache_clear()
+    assert get_settings().is_production is True
+    assert get_settings().mock_payments_allowed is False
+    assert (
+        cust.post("/api/v1/payments/razorpay/mock-signature", json={"order_number": order_num}).status_code
+        == 403
+    )
+
+    # Even in development with ALLOW_MOCK_PAYMENTS=true, VERCEL=1 MUST still refuse mock payments
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("VERCEL", "1")
+    get_settings.cache_clear()
+    assert get_settings().is_production is False
+    assert get_settings().mock_payments_allowed is False
+    assert (
+        cust.post("/api/v1/payments/razorpay/mock-signature", json={"order_number": order_num}).status_code
+        == 403
+    )
+
+
+def test_mocked_razorpay_success_failure_double_pay_webhook_and_refund(test_env, monkeypatch):
+    monkeypatch.setenv("ALLOW_MOCK_PAYMENTS", "true")
+    get_settings.cache_clear()
     app = create_app()
     assert get_settings().razorpay_configured is False  # Mock mode guaranteed
+    assert get_settings().mock_payments_allowed is True
 
     cust = _register_customer(app, "rzp@example.com", "RZP Buyer", "9876504444")
     products = cust.get("/api/v1/products").json()
@@ -232,7 +315,9 @@ def test_mocked_razorpay_success_failure_double_pay_webhook_and_refund(test_env)
     assert rf2.status_code == 200 and rf2.json()["idempotent_replay"] is True
 
 
-def test_mocked_shiprocket_lifecycle_and_rbac(test_env):
+def test_mocked_shiprocket_lifecycle_and_rbac(test_env, monkeypatch):
+    monkeypatch.setenv("ALLOW_MOCK_PAYMENTS", "true")
+    get_settings.cache_clear()
     app = create_app()
     assert get_settings().shiprocket_configured is False  # Mock mode guaranteed
 

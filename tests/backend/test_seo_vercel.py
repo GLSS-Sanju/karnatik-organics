@@ -30,3 +30,20 @@ def test_robots_txt_uses_vercel_url_instead_of_localhost(monkeypatch):
     body = resp.body.decode("utf-8")
     assert "Sitemap: https://karnatik-organics-s1ql.vercel.app/sitemap.xml" in body
     assert "localhost" not in body
+
+
+def test_csp_allows_google_maps_and_razorpay_on_api_and_vercel(client):
+    import json
+
+    vercel_cfg = json.loads((Path(__file__).resolve().parents[2] / "vercel.json").read_text(encoding="utf-8"))
+    global_headers = next(h["headers"] for h in vercel_cfg["headers"] if h["source"] == "/(.*)")
+    vercel_csp = next(h["value"] for h in global_headers if h["key"] == "Content-Security-Policy")
+
+    api_resp = client.get("/api/v1/public/store-info")
+    api_csp = api_resp.headers.get("Content-Security-Policy", "")
+
+    for csp in (vercel_csp, api_csp):
+        assert "https://www.google.com" in csp
+        assert "https://checkout.razorpay.com" in csp
+        assert "https://api.razorpay.com" in csp
+        assert "default-src 'self'" in csp

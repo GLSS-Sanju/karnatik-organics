@@ -176,7 +176,7 @@ export function ContactPage() {
                     </p>
                     <button
                       type="button"
-                      onClick={() => void updateConsent(Boolean(consent?.analytics), true)}
+                      onClick={() => void updateConsent(true)}
                       className="btn-secondary mt-3 px-4 py-1.5 text-xs"
                     >
                       Allow &amp; Load Map
