@@ -34,11 +34,12 @@ def _effective_secrets() -> tuple[str, str, str, bool]:
             (settings.razorpay_webhook_secret or settings.razorpay_key_secret).strip(),
             False,
         )
-    if settings.is_production:
+    if not settings.mock_payments_allowed:
         raise RuntimeError(
-            "Razorpay keys (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) must be configured in production."
+            "Razorpay keys (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) are not configured. "
+            "Mock payments are disabled by default (set ALLOW_MOCK_PAYMENTS=true only in local testing)."
         )
-    # Safe mock mode when keys are blank in non-production environments
+    # Explicit opt-in mock mode for local/automated testing only (never allowed in production)
     return (
         _MOCK_KEY_ID,
         _MOCK_SECRET,
@@ -122,10 +123,13 @@ def verify_payment_signature(
     razorpay_payment_id: str,
     razorpay_signature: str,
 ) -> bool:
-    """Constant-time verification of Razorpay Checkout payment signature."""
+    """Constant-time verification of Razorpay Checkout payment signature (fails closed)."""
     if not razorpay_order_id or not razorpay_payment_id or not razorpay_signature:
         return False
-    expected = compute_payment_signature(razorpay_order_id, razorpay_payment_id)
+    try:
+        expected = compute_payment_signature(razorpay_order_id, razorpay_payment_id)
+    except RuntimeError:
+        return False
     return hmac.compare_digest(expected, razorpay_signature.strip())
 
 
@@ -135,10 +139,13 @@ def compute_webhook_signature(raw_body: bytes) -> str:
 
 
 def verify_webhook_signature(raw_body: bytes, signature_header: str) -> bool:
-    """Constant-time verification of Razorpay webhook X-Razorpay-Signature header."""
+    """Constant-time verification of Razorpay webhook X-Razorpay-Signature header (fails closed)."""
     if not signature_header:
         return False
-    expected = compute_webhook_signature(raw_body)
+    try:
+        expected = compute_webhook_signature(raw_body)
+    except RuntimeError:
+        return False
     return hmac.compare_digest(expected, signature_header.strip())
 
 

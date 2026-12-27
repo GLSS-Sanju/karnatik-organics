@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import logging
+import os
 import threading
 import time
 import uuid
@@ -146,14 +147,29 @@ def _parse_valid_ip(raw: str) -> Optional[str]:
 
 
 def get_client_ip(request: Request) -> str:
-    """Resolve client IP safely from local proxy headers without trusting spoofed left hops."""
-    if request.client and request.client.host in {"127.0.0.1", "::1"}:
-        # Prefer X-Real-IP set by Nginx (`$remote_addr`), or the rightmost proxy-appended hop
+    """Resolve client IP safely from Vercel or local loopback proxy headers only.
+
+    - On Vercel (`VERCEL=1`), trust Vercel's platform-set `x-real-ip`,
+      `x-vercel-forwarded-for`, or rightmost hop of `x-forwarded-for`.
+    - Everywhere else, only trust proxy headers arriving from local loopback
+      (`127.0.0.1` / `::1`) so spoofed headers from direct clients are ignored.
+    """
+    on_vercel = os.getenv("VERCEL", "").strip() == "1"
+    from_local_proxy = bool(request.client and request.client.host in {"127.0.0.1", "::1"})
+
+    if on_vercel or from_local_proxy:
         real_ip = request.headers.get("x-real-ip")
         if real_ip:
             parsed = _parse_valid_ip(real_ip)
             if parsed:
                 return parsed
+        if on_vercel:
+            vercel_fwd = request.headers.get("x-vercel-forwarded-for")
+            if vercel_fwd:
+                for hop in reversed(vercel_fwd.split(",")):
+                    parsed = _parse_valid_ip(hop)
+                    if parsed:
+                        return parsed
         forwarded = request.headers.get("x-forwarded-for")
         if forwarded:
             for hop in reversed(forwarded.split(",")):

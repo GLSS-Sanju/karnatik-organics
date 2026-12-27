@@ -125,7 +125,7 @@ def create_app() -> FastAPI:
         if not request.url.path.startswith(("/api/docs", "/api/redoc")):
             response.headers.setdefault(
                 "Content-Security-Policy",
-                "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src https://www.google.com; connect-src 'self';",
+                "default-src 'self'; img-src 'self' data: blob: https://*.razorpay.com; style-src 'self' 'unsafe-inline'; script-src 'self' https://checkout.razorpay.com; frame-src https://www.google.com https://api.razorpay.com https://checkout.razorpay.com; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com;",
             )
         if settings.cookie_secure:
             response.headers.setdefault(

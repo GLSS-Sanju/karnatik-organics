@@ -329,6 +329,7 @@ def admin_update_product_ingredients(
     db.commit()
     db.refresh(product)
     public_cache.delete(f"public:product:{product.slug}")
+    public_cache.delete_prefix("public:products:")
     return ProductIngredientOut(
         id=product.id,
         name=product.name,

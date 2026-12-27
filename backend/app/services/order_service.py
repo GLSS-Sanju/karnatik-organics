@@ -388,7 +388,7 @@ def place_order_transaction(
     if payload.payment_method == "gateway" and not (
         app_settings.payment_gateway_enabled
         or app_settings.razorpay_configured
-        or not app_settings.is_production
+        or app_settings.mock_payments_allowed
     ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

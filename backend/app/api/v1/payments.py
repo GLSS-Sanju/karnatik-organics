@@ -76,7 +76,13 @@ def razorpay_create_order_endpoint(
     if order.razorpay_order_id:
         from app.services.razorpay_service import _effective_secrets, amount_inr_to_paise
 
-        key_id, _secret, _wh, is_mock = _effective_secrets()
+        try:
+            key_id, _secret, _wh, is_mock = _effective_secrets()
+        except RuntimeError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=str(exc),
+            ) from exc
         result = {
             "order_number": order.order_number,
             "razorpay_order_id": order.razorpay_order_id,
@@ -95,7 +101,13 @@ def razorpay_create_order_endpoint(
             notes={"order_number": order.order_number},
         )
     except RuntimeError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+        msg = str(exc)
+        code = (
+            status.HTTP_503_SERVICE_UNAVAILABLE
+            if "not configured" in msg.lower()
+            else status.HTTP_502_BAD_GATEWAY
+        )
+        raise HTTPException(status_code=code, detail=msg) from exc
 
     order.razorpay_order_id = rzp["razorpay_order_id"]
     order.updated_at = utcnow()
@@ -109,9 +121,16 @@ def razorpay_mock_signature_helper(
     customer: User = Depends(get_current_customer),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Dev/test-only helper to produce a valid mock signature when Razorpay keys are blank."""
+    """Dev/test-only helper to produce a valid mock signature when explicitly enabled."""
+    from app.core.config import get_settings
     from app.services.razorpay_service import _effective_secrets
 
+    settings = get_settings()
+    if not settings.mock_payments_allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Mock payment helper is disabled.",
+        )
     _k, _s, _wh, is_mock = _effective_secrets()
     if not is_mock:
         raise HTTPException(
@@ -373,7 +392,13 @@ def admin_refund_order(
             reason=payload.reason,
         )
     except RuntimeError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+        msg = str(exc)
+        code = (
+            status.HTTP_503_SERVICE_UNAVAILABLE
+            if "not configured" in msg.lower()
+            else status.HTTP_502_BAD_GATEWAY
+        )
+        raise HTTPException(status_code=code, detail=msg) from exc
 
     now = utcnow()
     order.payment_status = "refunded"

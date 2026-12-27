@@ -109,6 +109,22 @@ def list_products(
     if search and search.strip():
         rate_limiter.check("products_search", get_client_ip(request), max_requests=60, window_seconds=60)
 
+    is_cacheable = not (search and search.strip())
+    cache_key = (
+        f"public:products:cat={category or ''}:sort={sort}:feat={featured}:"
+        f"best={bestseller}:disc={discounted}:min={min_price}:max={max_price}:"
+        f"stock={in_stock}:p={page}:ps={page_size}"
+    )
+    if is_cacheable:
+        response.headers["Cache-Control"] = "public, max-age=30"
+        cached = public_cache.get_json(cache_key)
+        if cached is not None:
+            response.headers["X-Total-Count"] = str(cached["total_count"])
+            response.headers["X-Page"] = str(page)
+            response.headers["X-Page-Size"] = str(page_size)
+            response.headers["X-Total-Pages"] = str(cached["total_pages"])
+            return [ProductSummaryOut.model_validate(p) for p in cached["items"]]
+
     filters = [Product.is_active.is_(True)]
     need_cat_join = False
     need_inv_join = False
@@ -183,7 +199,18 @@ def list_products(
     response.headers["X-Page-Size"] = str(page_size)
     response.headers["X-Total-Pages"] = str(total_pages)
 
-    return [_to_product_summary(p) for p in page_items]
+    items = [_to_product_summary(p) for p in page_items]
+    if is_cacheable:
+        public_cache.set_json(
+            cache_key,
+            {
+                "total_count": total_count,
+                "total_pages": total_pages,
+                "items": [i.model_dump(mode="json") for i in items],
+            },
+            ttl_seconds=30,
+        )
+    return items
 
 
 @router.get("/products/{slug}", response_model=ProductDetailOut)

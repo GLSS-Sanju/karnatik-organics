@@ -104,6 +104,19 @@ class SharedCache:
             for k in keys:
                 self._mem.pop(k, None)
 
+    def delete_prefix(self, prefix: str) -> None:
+        r = self._get_redis()
+        if r is not None:
+            try:
+                for k in r.scan_iter(match=f"ko:cache:{prefix}*", count=200):
+                    r.delete(k)
+            except Exception:
+                pass
+        with self._lock:
+            stale = [k for k in self._mem if k.startswith(prefix)]
+            for k in stale:
+                self._mem.pop(k, None)
+
     def clear(self) -> None:
         r = self._get_redis()
         if r is not None:

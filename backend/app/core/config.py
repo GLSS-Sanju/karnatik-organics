@@ -1,6 +1,7 @@
 """Application settings loaded safely from local environment variables."""
 
 from functools import lru_cache
+import os
 from pathlib import Path
 from typing import List, Optional
 
@@ -61,6 +62,8 @@ class Settings(BaseSettings):
 
     payment_gateway_enabled: bool = Field(default=False)
     payment_gateway_webhook_secret: str = Field(default="")
+    # Explicit opt-in required for mock Razorpay payments (ALWAYS false in production)
+    allow_mock_payments: bool = Field(default=False)
 
     # Razorpay Payment Gateway (empty keys run in safe mock mode)
     razorpay_key_id: str = Field(default="")
@@ -159,6 +162,12 @@ class Settings(BaseSettings):
     @property
     def razorpay_configured(self) -> bool:
         return bool(self.razorpay_key_id.strip() and self.razorpay_key_secret.strip())
+
+    @property
+    def mock_payments_allowed(self) -> bool:
+        """Allow mock payments only on explicit opt-in, never in production or on Vercel."""
+        on_vercel = os.getenv("VERCEL", "").strip() == "1"
+        return bool(self.allow_mock_payments and not self.is_production and not on_vercel)
 
     @property
     def shiprocket_configured(self) -> bool:

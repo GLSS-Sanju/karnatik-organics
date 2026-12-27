@@ -7,6 +7,7 @@ from typing import Generator, Optional
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.pool import NullPool, StaticPool
 
 from app.core.config import get_settings
 
@@ -28,7 +29,9 @@ def create_db_engine(database_url: str) -> Engine:
     is_postgres = database_url.startswith("postgresql")
     kwargs: dict = {"future": True, "pool_pre_ping": not is_sqlite}
     if is_sqlite:
-        kwargs["connect_args"] = {"check_same_thread": False, "timeout": 10}
+        is_memory = database_url in {"sqlite://", "sqlite:///:memory:"} or ":memory:" in database_url
+        kwargs["poolclass"] = StaticPool if is_memory else NullPool
+        kwargs["connect_args"] = {"check_same_thread": False, "timeout": 15}
     else:
         kwargs["pool_size"] = settings.db_pool_size
         kwargs["max_overflow"] = settings.db_max_overflow
@@ -54,7 +57,8 @@ def create_db_engine(database_url: str) -> Engine:
             cursor = dbapi_conn.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.execute("PRAGMA journal_mode=WAL")
-            cursor.execute("PRAGMA busy_timeout=5000")
+            cursor.execute("PRAGMA synchronous=NORMAL")
+            cursor.execute("PRAGMA busy_timeout=10000")
             cursor.close()
     return eng
 
