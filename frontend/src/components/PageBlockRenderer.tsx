@@ -327,7 +327,7 @@ export function PageBlockRenderer({ blocks }: { blocks: PageBlockData[] }) {
                 <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4">
                   <div>
                     {typeof block.discount_label === 'string' && block.discount_label && (
-                      <span className="mr-2 rounded-full bg-[var(--accent-gold)] px-2.5 py-0.5 text-[11px] font-bold text-[#183D27]">
+                      <span className="mr-2 rounded-full bg-[var(--accent-gold)] px-2.5 py-0.5 text-[11px] font-bold text-[#9C2220]">
                         {block.discount_label}
                       </span>
                     )}
@@ -344,7 +344,7 @@ export function PageBlockRenderer({ blocks }: { blocks: PageBlockData[] }) {
                     block.button_link && (
                       <SafeLink
                         href={block.button_link}
-                        className="rounded-full bg-[#FFFDF6] px-5 py-2 text-xs font-bold text-[#183D27] shadow-sm hover:opacity-90"
+                        className="rounded-full bg-[#FFFDF6] px-5 py-2 text-xs font-bold text-[#9C2220] shadow-sm hover:opacity-90"
                       >
                         {block.button_label}
                       </SafeLink>

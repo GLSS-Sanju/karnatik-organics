@@ -20,7 +20,7 @@ class SpinWheelSliceIn(BaseModel):
     prize_type: Literal["percent_off", "free_item", "better_luck"] = "better_luck"
     discount_percent: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"), le=Decimal("90.00"))
     reward_note: Optional[str] = Field(default=None, max_length=160)
-    color_hex: str = Field(default="#183D27")
+    color_hex: str = Field(default="#9C2220")
     weight: int = Field(default=10, ge=1, le=1000)
 
     @field_validator("label")
@@ -40,7 +40,7 @@ class SpinWheelSliceIn(BaseModel):
     def check_hex(cls, v: str) -> str:
         cleaned = v.strip()
         if not HEX_RE.match(cleaned):
-            raise ValueError("Colour must be a 6-digit hex code like #183D27.")
+            raise ValueError("Colour must be a 6-digit hex code like #9C2220.")
         return cleaned.upper()
 
 

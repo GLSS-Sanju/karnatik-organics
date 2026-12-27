@@ -14,6 +14,7 @@ from app.api.deps import (
     get_current_admin,
     issue_csrf_cookie,
     require_csrf,
+    resolve_admin_permissions,
     set_session_cookie,
     write_audit_log,
 )
@@ -165,7 +166,7 @@ def admin_login(
     set_session_cookie(response, ADMIN_SESSION_COOKIE, raw_session, ttl_seconds, same_site="strict")
     issue_csrf_cookie(response, token=request.cookies.get(CSRF_COOKIE))
 
-    perms = sorted(rp.permission.code for rp in admin_user.role.role_permissions)
+    perms = sorted(resolve_admin_permissions(admin_user))
     return AdminMeOut(
         id=user.id,
         email=user.email,
@@ -224,7 +225,7 @@ def admin_session_status(
     )
     if not admin_user or not admin_user.role:
         return {"authenticated": False, "admin": None}
-    perms = sorted(rp.permission.code for rp in admin_user.role.role_permissions)
+    perms = sorted(resolve_admin_permissions(admin_user))
     return {
         "authenticated": True,
         "admin": AdminMeOut(

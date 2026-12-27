@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FestivalThemeLayer } from '../components/FestivalThemeLayer';
@@ -31,7 +31,7 @@ describe('FestivalThemeLayer', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('renders greeting, snow pile attribute, non-blocking canvas, and visitor toggle', async () => {
+  it('activates effects automatically with no top greeting bar and no user toggle', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -62,16 +62,87 @@ describe('FestivalThemeLayer', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText(/Merry Christmas!/i)).toBeInTheDocument();
-    const canvas = screen.getByTestId('festival-effects-canvas');
+    const canvas = await screen.findByTestId('festival-effects-canvas');
     expect(canvas.className).toContain('pointer-events-none');
     expect(document.documentElement.getAttribute('data-festival-snow-pile')).toBe('true');
 
-    // Visitor turns effects off -> canvas disappears and snow pile attribute clears
-    fireEvent.click(screen.getByRole('button', { name: 'Turn off festival effects' }));
-    expect(screen.queryByTestId('festival-effects-canvas')).not.toBeInTheDocument();
-    expect(document.documentElement.getAttribute('data-festival-snow-pile')).toBeNull();
-    expect(window.localStorage.getItem('ko_festival_effects')).toBe('off');
+    // Top greeting bar and visitor Effects On/Off button must NOT be rendered
+    expect(screen.queryByRole('region', { name: /festival greeting/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /festival effects/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Effects Off/i)).not.toBeInTheDocument();
+  });
+
+  it('renders tricolor flag wall and effects automatically for Republic Day / Independence Day', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          id: 'fest-rep',
+          slug: 'republic-day',
+          name: 'Republic Day',
+          greeting_text: 'Happy Republic Day!',
+          primary_color: '#1D4ED8',
+          accent_color: '#EA580C',
+          surface_tint: '#F8FAFC',
+          banner_bg_color: '#1E3A8A',
+          banner_text_color: '#FFFDF6',
+          effect_type: 'tricolor',
+          effect_intensity: 'medium',
+          snow_pile_enabled: false,
+          corner_art: 'tricolor_ribbon',
+          banner_image_path: null,
+          offer_label: null,
+          offer_link: null,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    render(
+      <MemoryRouter>
+        <FestivalThemeLayer />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId('tricolor-flag-wall')).toBeInTheDocument();
+    expect(screen.getByTestId('festival-effects-canvas')).toBeInTheDocument();
+    expect(screen.queryByText(/Happy Republic Day!/i)).not.toBeInTheDocument();
+  });
+
+  it('does NOT render Indian flag wall for other festivals like Gandhi Jayanti', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          id: 'fest-gj',
+          slug: 'gandhi-jayanti',
+          name: 'Gandhi Jayanti',
+          greeting_text: 'Remembering Mahatma Gandhi',
+          primary_color: '#166534',
+          accent_color: '#EA580C',
+          surface_tint: '#F8FAFC',
+          banner_bg_color: '#1E3A8A',
+          banner_text_color: '#FFFDF6',
+          effect_type: 'tricolor',
+          effect_intensity: 'low',
+          snow_pile_enabled: false,
+          corner_art: 'tricolor_ribbon',
+          banner_image_path: null,
+          offer_label: null,
+          offer_link: null,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    render(
+      <MemoryRouter>
+        <FestivalThemeLayer />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(document.documentElement.getAttribute('data-festival-slug')).toBe('gandhi-jayanti'),
+    );
+    expect(screen.queryByTestId('tricolor-flag-wall')).not.toBeInTheDocument();
   });
 
   it('suppresses canvas effects when prefers-reduced-motion is enabled', async () => {
@@ -114,7 +185,7 @@ describe('FestivalThemeLayer', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText(/Happy Deepavali!/i)).toBeInTheDocument();
+    await waitFor(() => expect(document.documentElement.getAttribute('data-festival-slug')).toBe('deepavali'));
     expect(screen.queryByTestId('festival-effects-canvas')).not.toBeInTheDocument();
   });
 });

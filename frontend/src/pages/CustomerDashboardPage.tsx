@@ -65,6 +65,7 @@ export function CustomerDashboardPage() {
 
   // Profile form
   const [fullName, setFullName] = useState('');
+  const [username, setUsername] = useState('');
   const [mobile, setMobile] = useState('');
   const [profileBusy, setProfileBusy] = useState(false);
 
@@ -92,6 +93,7 @@ export function CustomerDashboardPage() {
   const loadAccountData = async () => {
     if (!customer) return;
     setFullName(customer.full_name);
+    setUsername(customer.username || '');
     setMobile(customer.mobile_number);
     setRecipientName(customer.full_name);
     setAddrMobile(customer.mobile_number);
@@ -187,7 +189,11 @@ export function CustomerDashboardPage() {
     try {
       const updated = await apiFetch<CustomerUser>('/api/v1/account/profile', {
         method: 'PATCH',
-        body: JSON.stringify({ full_name: fullName.trim(), mobile_number: mobile.trim() }),
+        body: JSON.stringify({
+          full_name: fullName.trim(),
+          mobile_number: mobile.trim(),
+          username: username.trim().toLowerCase(),
+        }),
       });
       setCustomer(updated);
       showToast('Profile updated.', 'success');
@@ -463,7 +469,7 @@ export function CustomerDashboardPage() {
                         {ord.customer_delivery_otp &&
                           ord.status !== 'delivered' &&
                           ord.status !== 'cancelled' && (
-                            <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
+                            <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs text-red-950 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200">
                               <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                               <span className="font-semibold">Delivery OTP:</span>
                               <span className="font-mono text-sm font-bold tracking-widest">
@@ -475,7 +481,7 @@ export function CustomerDashboardPage() {
                             </div>
                           )}
                         {ord.delivery_otp_verified_at && (
-                          <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                          <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 dark:text-red-300">
                             <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                             OTP Verified Delivery on{' '}
                             {new Date(ord.delivery_otp_verified_at).toLocaleDateString('en-IN')}
@@ -640,6 +646,20 @@ export function CustomerDashboardPage() {
                       disabled
                       value={customer.email}
                       className="input-field mt-1 opacity-70"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="prof-username" className="block text-xs font-semibold">
+                      Username (Optional — can be used to log in)
+                    </label>
+                    <input
+                      id="prof-username"
+                      type="text"
+                      maxLength={60}
+                      placeholder="e.g. priya_k"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      className="input-field mt-1"
                     />
                   </div>
                   <div>

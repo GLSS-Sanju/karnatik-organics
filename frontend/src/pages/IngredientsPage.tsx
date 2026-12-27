@@ -4,7 +4,7 @@ import { Leaf } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { Accordion } from '../components/Accordion';
 import { SEOHead } from '../components/SEOHead';
-import type { ProductSummary } from '../types';
+import type { IngredientEntry, ProductSummary } from '../types';
 
 const INGREDIENT_FAQS = [
   {
@@ -26,11 +26,15 @@ const INGREDIENT_FAQS = [
 
 export function IngredientsPage() {
   const [products, setProducts] = useState<ProductSummary[]>([]);
+  const [highlights, setHighlights] = useState<IngredientEntry[]>([]);
 
   useEffect(() => {
     apiFetch<ProductSummary[]>('/api/v1/products')
       .then(setProducts)
       .catch(() => setProducts([]));
+    apiFetch<IngredientEntry[]>('/api/v1/public/ingredients')
+      .then((rows) => setHighlights(Array.isArray(rows) ? rows : []))
+      .catch(() => setHighlights([]));
   }, []);
 
   return (
@@ -55,6 +59,35 @@ export function IngredientsPage() {
             the catalogue maintained by our team, while pending entries remain clearly labelled.
           </p>
         </div>
+
+        {highlights.length > 0 && (
+          <section className="mt-10" aria-labelledby="key-ingredients-heading">
+            <h2 id="key-ingredients-heading" className="text-2xl font-bold">
+              Key Natural Ingredients
+            </h2>
+            <div className="mt-5 grid gap-6 md:grid-cols-2">
+              {highlights.map((entry) => (
+                <article key={entry.id} className="card-surface p-6">
+                  <div className="flex items-center gap-2">
+                    <Leaf className="h-4 w-4 text-[var(--brand-primary)]" />
+                    <h3 className="text-xl font-bold">{entry.title}</h3>
+                  </div>
+                  {entry.subtitle && (
+                    <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-[var(--accent-earth)]">
+                      {entry.subtitle}
+                    </p>
+                  )}
+                  <p className="mt-3 text-sm text-[var(--text-primary)]">{entry.description}</p>
+                  {entry.benefits && (
+                    <p className="mt-2 text-xs text-[var(--text-muted)]">
+                      <strong>Benefits:</strong> {entry.benefits}
+                    </p>
+                  )}
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
 
         <div className="mt-10 grid gap-6 md:grid-cols-2">
           {products.map((prod) => (

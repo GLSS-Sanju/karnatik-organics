@@ -211,6 +211,35 @@ def get_optional_customer(
     return session.user
 
 
+SUPER_ADMIN_ONLY_PERMISSIONS: Set[str] = {
+    "admins.manage",
+    "data.reset",
+    "investments.manage",
+    "delivery.otp_override",
+}
+
+
+def resolve_admin_permissions(admin_user: AdminUser) -> Set[str]:
+    """Resolve effective RBAC permissions for an admin account.
+
+    - super_admin always keeps all role permissions (never locked out).
+    - Other roles use admin_user.custom_permissions when explicitly configured
+      by a super_admin (excluding super_admin-only capabilities), otherwise fall
+      back to their role's default permissions.
+    """
+    role_name = admin_user.role.name if admin_user.role else ""
+    role_perms = {rp.permission.code for rp in admin_user.role.role_permissions} if admin_user.role else set()
+    if role_name == "super_admin":
+        return role_perms
+    if admin_user.custom_permissions is not None:
+        return {
+            str(code)
+            for code in admin_user.custom_permissions
+            if isinstance(code, str) and code not in SUPER_ADMIN_ONLY_PERMISSIONS
+        }
+    return role_perms
+
+
 def get_current_admin(
     db: Session = Depends(get_db),
     raw_token: Optional[str] = Cookie(default=None, alias=ADMIN_SESSION_COOKIE),
@@ -239,7 +268,7 @@ def get_current_admin(
             detail="Administrator profile is missing or disabled.",
         )
 
-    perms = {rp.permission.code for rp in admin_user.role.role_permissions}
+    perms = resolve_admin_permissions(admin_user)
     return AdminPrincipal(
         user=session.user,
         admin_user=admin_user,

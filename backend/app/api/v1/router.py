@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import account, auth, cart, orders, products, public, spin_wheel
+from app.api.v1 import account, auth, cart, content, orders, payments, products, public, shipping, spin_wheel
 from app.api.v1.admin import (
     auth as admin_auth,
     customers as admin_customers,
@@ -24,11 +24,14 @@ from app.api.v1.admin import (
 api_router = APIRouter(prefix="/api/v1")
 
 api_router.include_router(public.router)
+api_router.include_router(content.router)
 api_router.include_router(auth.router)
 api_router.include_router(products.router)
 api_router.include_router(account.router)
 api_router.include_router(cart.router)
 api_router.include_router(orders.router)
+api_router.include_router(payments.router)
+api_router.include_router(shipping.router)
 api_router.include_router(spin_wheel.router)
 
 api_router.include_router(admin_auth.router)

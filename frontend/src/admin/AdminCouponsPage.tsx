@@ -12,8 +12,8 @@ export function AdminCouponsPage() {
   const { showToast } = useToast();
 
   const [coupons, setCoupons] = useState<CouponItem[]>([]);
-  const [code, setCode] = useState('FESTIVAL27');
-  const [description, setDescription] = useState('Festival Offer — 10% to 15% Off');
+  const [code, setCode] = useState('');
+  const [description, setDescription] = useState('');
   const [discountMode, setDiscountMode] = useState<'fixed' | 'lucky_range'>('lucky_range');
   const [discountPercent, setDiscountPercent] = useState('10');
   const [luckyMin, setLuckyMin] = useState('10');
@@ -24,6 +24,7 @@ export function AdminCouponsPage() {
   const [isPromoted, setIsPromoted] = useState(true);
   const [validUntil, setValidUntil] = useState('');
   const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
 
   const loadCoupons = async () => {
     const res = await apiFetch<CouponItem[]>('/api/v1/admin/coupons');
@@ -38,19 +39,69 @@ export function AdminCouponsPage() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError('');
+
+    const cleanedCode = code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    if (cleanedCode.length < 3) {
+      const msg = 'Coupon code must be at least 3 letters or numbers.';
+      setFormError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    const fixedPct = Number(discountPercent);
+    const minPct = Number(luckyMin);
+    const maxPct = Number(luckyMax);
+    if (discountMode === 'fixed') {
+      if (!Number.isFinite(fixedPct) || fixedPct < 1 || fixedPct > 90) {
+        const msg = 'Discount percentage must be between 1 and 90.';
+        setFormError(msg);
+        showToast(msg, 'error');
+        return;
+      }
+    } else {
+      if (!Number.isFinite(minPct) || !Number.isFinite(maxPct) || minPct < 1 || maxPct > 90) {
+        const msg = 'Lucky discount percentages must be between 1 and 90.';
+        setFormError(msg);
+        showToast(msg, 'error');
+        return;
+      }
+      if (maxPct < minPct) {
+        const msg = 'Lucky Max (%) cannot be less than Lucky Min (%).';
+        setFormError(msg);
+        showToast(msg, 'error');
+        return;
+      }
+    }
+
+    const minOrderVal = minOrder.trim() ? Number(minOrder) : 0;
+    const maxRedempVal = maxRedemptions.trim() ? Number(maxRedemptions) : null;
+    if (!Number.isFinite(minOrderVal) || minOrderVal < 0) {
+      const msg = 'Min Order (INR) cannot be negative.';
+      setFormError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+    if (maxRedempVal !== null && (!Number.isInteger(maxRedempVal) || maxRedempVal < 1)) {
+      const msg = 'Max Members Limit must be a whole number of at least 1.';
+      setFormError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
     setSaving(true);
     try {
       await apiFetch<CouponItem>('/api/v1/admin/coupons', {
         method: 'POST',
         body: JSON.stringify({
-          code: code.trim().toUpperCase(),
+          code: cleanedCode,
           description: description.trim(),
           discount_mode: discountMode,
-          discount_percent: Number(discountPercent || 10),
-          lucky_min_percent: Number(luckyMin || 10),
-          lucky_max_percent: Number(luckyMax || 15),
-          min_order_inr: Number(minOrder || 0),
-          max_redemptions: maxRedemptions.trim() ? Number(maxRedemptions) : null,
+          discount_percent: discountMode === 'fixed' ? fixedPct : Math.max(1, Math.min(90, minPct)),
+          lucky_min_percent: discountMode === 'lucky_range' ? minPct : fixedPct,
+          lucky_max_percent: discountMode === 'lucky_range' ? maxPct : fixedPct,
+          min_order_inr: minOrderVal,
+          max_redemptions: maxRedempVal,
           single_use_per_user: singleUse,
           is_promoted: isPromoted,
           is_active: true,
@@ -61,8 +112,11 @@ export function AdminCouponsPage() {
       showToast('Coupon created successfully.', 'success');
       setCode('');
       setDescription('');
+      setFormError('');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to create coupon.', 'error');
+      const msg = err instanceof Error ? err.message : 'Unable to create coupon.';
+      setFormError(msg);
+      showToast(msg, 'error');
     } finally {
       setSaving(false);
     }
@@ -112,6 +166,15 @@ export function AdminCouponsPage() {
             <Tag className="h-5 w-5" />
             <h2 className="text-xl font-bold text-[var(--text-primary)]">Create Coupon Code</h2>
           </div>
+
+          {formError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200"
+            >
+              {formError}
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-semibold">Coupon Code</label>
@@ -276,7 +339,7 @@ export function AdminCouponsPage() {
                         </span>
                       )}
                       {c.is_promoted && (
-                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+                        <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-950 dark:text-red-200">
                           Promoted
                         </span>
                       )}

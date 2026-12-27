@@ -219,7 +219,7 @@ export function AdminSuperOpsPanel({ onDataResetComplete }: AdminSuperOpsPanelPr
             <span
               className={`rounded-full px-3 py-1 text-xs font-bold ${
                 storeInfo.promo_offer_live
-                  ? 'bg-emerald-100 text-emerald-900'
+                  ? 'bg-red-100 text-red-900'
                   : 'bg-slate-100 text-slate-700'
               }`}
             >
@@ -345,7 +345,7 @@ export function AdminSuperOpsPanel({ onDataResetComplete }: AdminSuperOpsPanelPr
             </div>
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5">
               <p className="text-[11px] font-semibold text-[var(--text-muted)]">Net Product Sales</p>
-              <p className="mt-1 font-serif text-xl font-bold text-emerald-700 dark:text-emerald-300">
+              <p className="mt-1 font-serif text-xl font-bold text-red-700 dark:text-red-300">
                 {formatInr(investments.total_sales_inr)}
               </p>
             </div>
@@ -368,7 +368,7 @@ export function AdminSuperOpsPanel({ onDataResetComplete }: AdminSuperOpsPanelPr
               <p
                 className={`mt-1 font-serif text-xl font-bold ${
                   Number(investments.investment_net_balance_inr) >= 0
-                    ? 'text-emerald-700 dark:text-emerald-300'
+                    ? 'text-red-700 dark:text-red-300'
                     : 'text-amber-700 dark:text-amber-300'
                 }`}
               >
@@ -585,7 +585,7 @@ export function AdminSuperOpsPanel({ onDataResetComplete }: AdminSuperOpsPanelPr
           </form>
 
           {lastResetMessage && (
-            <p className="mt-3 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+            <p className="mt-3 text-xs font-semibold text-red-800 dark:text-red-300">
               {lastResetMessage}
             </p>
           )}

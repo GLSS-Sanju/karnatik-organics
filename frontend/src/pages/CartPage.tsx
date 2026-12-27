@@ -133,6 +133,37 @@ export function CartPage() {
                   <dt className="text-[var(--text-muted)]">Subtotal ({cart.item_count} items)</dt>
                   <dd className="font-semibold">{formatInr(cart.subtotal_inr)}</dd>
                 </div>
+                {cart.gst_enabled && Number.parseFloat(cart.total_gst_inr || '0') > 0 && (
+                  <div className="space-y-1 rounded-lg bg-[var(--bg-subtle)] p-2.5 text-xs">
+                    <div className="flex justify-between">
+                      <dt className="text-[var(--text-muted)]">
+                        Taxable Value ({cart.gst_price_mode === 'exclusive' ? 'GST Extra' : 'Incl. GST'})
+                      </dt>
+                      <dd>{formatInr(cart.taxable_value_inr || '0.00')}</dd>
+                    </div>
+                    {Number.parseFloat(cart.igst_inr || '0') > 0 ? (
+                      <div className="flex justify-between">
+                        <dt className="text-[var(--text-muted)]">Est. IGST</dt>
+                        <dd>{formatInr(cart.igst_inr || '0.00')}</dd>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex justify-between">
+                          <dt className="text-[var(--text-muted)]">Est. CGST</dt>
+                          <dd>{formatInr(cart.cgst_inr || '0.00')}</dd>
+                        </div>
+                        <div className="flex justify-between">
+                          <dt className="text-[var(--text-muted)]">Est. SGST</dt>
+                          <dd>{formatInr(cart.sgst_inr || '0.00')}</dd>
+                        </div>
+                      </>
+                    )}
+                    <div className="flex justify-between font-semibold">
+                      <dt>Total GST</dt>
+                      <dd>{formatInr(cart.total_gst_inr || '0.00')}</dd>
+                    </div>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <dt className="text-[var(--text-muted)]">Shipping Charges</dt>
                   <dd className="font-semibold">

@@ -167,7 +167,7 @@ export function HeroBannerSlider({ data }: { data: PublicBannersPayload | null }
                               target="_blank"
                               rel="noopener noreferrer"
                               tabIndex={active ? 0 : -1}
-                              className="inline-flex items-center rounded-full bg-[#FFFDF6] px-5 py-2.5 text-xs font-bold text-[#183D27] shadow-md transition-transform hover:scale-[1.02] sm:px-7 sm:text-sm"
+                              className="inline-flex items-center rounded-full bg-[#FFFDF6] px-5 py-2.5 text-xs font-bold text-[#9C2220] shadow-md transition-transform hover:scale-[1.02] sm:px-7 sm:text-sm"
                             >
                               {slide.button_label}
                             </a>
@@ -175,7 +175,7 @@ export function HeroBannerSlider({ data }: { data: PublicBannersPayload | null }
                             <Link
                               to={slide.button_link}
                               tabIndex={active ? 0 : -1}
-                              className="inline-flex items-center rounded-full bg-[#FFFDF6] px-5 py-2.5 text-xs font-bold text-[#183D27] shadow-md transition-transform hover:scale-[1.02] sm:px-7 sm:text-sm"
+                              className="inline-flex items-center rounded-full bg-[#FFFDF6] px-5 py-2.5 text-xs font-bold text-[#9C2220] shadow-md transition-transform hover:scale-[1.02] sm:px-7 sm:text-sm"
                             >
                               {slide.button_label}
                             </Link>

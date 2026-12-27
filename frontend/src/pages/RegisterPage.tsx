@@ -170,7 +170,7 @@ export function RegisterPage() {
                   <li
                     key={rule.label}
                     className={`flex items-center gap-1.5 ${
-                      rule.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-[var(--text-muted)]'
+                      rule.ok ? 'text-red-700 dark:text-red-400' : 'text-[var(--text-muted)]'
                     }`}
                   >
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />

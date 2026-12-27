@@ -62,6 +62,16 @@ class Settings(BaseSettings):
     payment_gateway_enabled: bool = Field(default=False)
     payment_gateway_webhook_secret: str = Field(default="")
 
+    # Razorpay Payment Gateway (empty keys run in safe mock mode)
+    razorpay_key_id: str = Field(default="")
+    razorpay_key_secret: str = Field(default="")
+    razorpay_webhook_secret: str = Field(default="")
+
+    # Shiprocket Shipping API (empty keys run in safe mock mode)
+    shiprocket_api_email: str = Field(default="")
+    shiprocket_api_password: str = Field(default="")
+    shiprocket_webhook_token: str = Field(default="")
+
     session_customer_hours: int = Field(default=24)
     session_customer_remember_days: int = Field(default=14)
     session_admin_hours: int = Field(default=8)
@@ -145,6 +155,14 @@ class Settings(BaseSettings):
     @property
     def smtp_configured(self) -> bool:
         return bool(self.smtp_host.strip() and self.smtp_from_email.strip())
+
+    @property
+    def razorpay_configured(self) -> bool:
+        return bool(self.razorpay_key_id.strip() and self.razorpay_key_secret.strip())
+
+    @property
+    def shiprocket_configured(self) -> bool:
+        return bool(self.shiprocket_api_email.strip() and self.shiprocket_api_password.strip())
 
 
 @lru_cache

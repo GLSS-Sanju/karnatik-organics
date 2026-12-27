@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   Bell,
+  BookOpen,
   Boxes,
   CheckCheck,
   FileText,
@@ -26,6 +27,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAdminAuth } from '../context/AdminAuthContext';
+import { useStoreInfo, withBrandingVersion } from '../context/StoreContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import type { AdminNotification } from '../types';
@@ -34,6 +36,7 @@ const ADMIN_NAV = [
   { to: '/admin/dashboard', label: 'Dashboard & Team', perm: '', Icon: LayoutDashboard },
   { to: '/admin/orders', label: 'Orders', perm: 'orders.read', Icon: ShoppingCart },
   { to: '/admin/products', label: 'Products & Reviews', perm: 'products.read', Icon: Package },
+  { to: '/admin/content', label: 'Ingredients & Our Story', perm: 'content.manage', Icon: BookOpen },
   { to: '/admin/banners', label: 'Homepage Banners', perm: 'homepage.manage', Icon: Image },
   { to: '/admin/ticker', label: 'Scrolling Ticker', perm: 'homepage.manage', Icon: Megaphone },
   { to: '/admin/videos', label: 'Video Row', perm: 'homepage.manage', Icon: Film },
@@ -50,9 +53,11 @@ const ADMIN_NAV = [
 
 export function AdminLayout({ children }: { children: React.ReactNode }) {
   const { admin, loading, logoutAdmin, hasPermission } = useAdminAuth();
+  const { storeInfo } = useStoreInfo();
   const { theme, toggleTheme } = useTheme();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -64,7 +69,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!loading && !admin) {
-      navigate('/admin/login');
+      navigate('/login');
     }
   }, [admin, loading, navigate]);
 
@@ -145,6 +150,8 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   }
 
   const visibleLinks = ADMIN_NAV.filter((item) => !item.perm || hasPermission(item.perm));
+  const currentNav = ADMIN_NAV.find((item) => pathname.startsWith(item.to));
+  const accessDenied = Boolean(currentNav && currentNav.perm && !hasPermission(currentNav.perm));
 
   return (
     <div className="flex min-h-screen bg-[var(--bg-primary)]">
@@ -156,16 +163,26 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       >
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
           <Link to="/admin/dashboard" className="flex items-center gap-2.5 font-serif text-lg font-bold">
-            <picture className="h-8 w-8 shrink-0">
-              <source srcSet="/images/brand/logo.webp" type="image/webp" />
+            {storeInfo.logo_url ? (
               <img
-                src="/images/brand/logo.png"
-                alt="Karnatik Organics logo"
+                src={withBrandingVersion(storeInfo.logo_url, storeInfo.branding_version)}
+                alt={`${storeInfo.business_name} logo`}
                 width={32}
                 height={32}
-                className="h-8 w-8 rounded-full object-contain ring-1 ring-[var(--border-subtle)]"
+                className="h-8 w-8 shrink-0 rounded-full object-contain ring-1 ring-[var(--border-subtle)]"
               />
-            </picture>
+            ) : (
+              <picture className="h-8 w-8 shrink-0">
+                <source srcSet="/images/brand/logo.webp" type="image/webp" />
+                <img
+                  src="/images/brand/logo.png"
+                  alt={`${storeInfo.business_name} logo`}
+                  width={32}
+                  height={32}
+                  className="h-8 w-8 rounded-full object-contain ring-1 ring-[var(--border-subtle)]"
+                />
+              </picture>
+            )}
             <span>Karnatik Admin</span>
           </Link>
           <button
@@ -332,7 +349,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={async () => {
                 await logoutAdmin();
-                navigate('/admin/login');
+                navigate('/login');
               }}
               className="btn-secondary px-3 py-1.5 text-xs"
             >
@@ -359,7 +376,19 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
               </Link>
             </div>
           )}
-          {children}
+          {accessDenied ? (
+            <div className="card-surface mx-auto max-w-lg p-8 text-center">
+              <h1 className="text-2xl font-bold">Access Restricted</h1>
+              <p className="mt-2 text-sm text-[var(--text-muted)]">
+                Your account does not currently have permission to open <strong>{currentNav?.label}</strong>. Contact a Super Admin to enable this tab.
+              </p>
+              <Link to="/admin/dashboard" className="btn-primary mt-5 inline-flex text-xs">
+                Back to Dashboard
+              </Link>
+            </div>
+          ) : (
+            children
+          )}
         </main>
       </div>
     </div>

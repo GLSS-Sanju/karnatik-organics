@@ -7,11 +7,11 @@
 
 | Layer | Technology | Details |
 |---|---|---|
-| **Storefront & Admin UI** | React 18, TypeScript, Vite, Tailwind CSS, React Router, `react-helmet-async` | Route-split SPA (`React.lazy` + `react-vendor` chunking), WebP `<picture>` imagery, dark/light themes, WCAG AA semantics |
-| **Backend REST API** | Python 3.12+ / 3.13, FastAPI, Pydantic v2, Uvicorn / Gunicorn | Typed endpoints under `/api/v1`, global sanitized error envelopes, OpenAPI docs at `/api/docs` (dev only) |
-| **Database & Migrations** | MySQL 8+ / MariaDB 10.6+, SQLite 3, or PostgreSQL 16+, SQLAlchemy 2.0, Alembic | ACID transactions (`SELECT ... FOR UPDATE`), schema migrations `0001`–`0004_invest_otp_offer`, and standalone SQL exports ([karnatik_organics_mysql.sql](deploy/sql/karnatik_organics_mysql.sql) & [karnatik_organics_sqlite.sql](deploy/sql/karnatik_organics_sqlite.sql)) |
-| **Security & Crypto** | `argon2-cffi` (Argon2id), `cryptography` (Fernet), `pyotp`, `Pillow` | HMAC-SHA512 + Argon2id passwords, `HMAC-SHA512` credential/username/mobile blind indexes, Fernet (`AES-128-CBC + HMAC-SHA256`) at-rest PII encryption, CSRF + Origin checks, HMAC-SHA512/256 webhook verification |
-| **Infrastructure** | Nginx, systemd, local disk (`storage/`), shell cron scripts | API gateway/load balancer (`karnatik_api_pool`), gzip + `304`/ETag caching, `Permissions-Policy: geolocation=(self)`, Certbot TLS HTTPS (`301`/`308`), local DB & media backups |
+| **Storefront & Admin UI** | React 18, TypeScript, Vite, Tailwind CSS, React Router, `react-helmet-async` | Route-split SPA (`React.lazy` + `react-vendor` chunking), dark red `#9C2220` theme (Light & Dark modes), mobile-first (`16px` inputs, `dvh` modals, `viewport-fit=cover`), WebP `<picture>` imagery, WCAG AA semantics |
+| **Backend REST API** | Python 3.12+ / 3.13, FastAPI, Pydantic v2, Uvicorn / Gunicorn | Typed endpoints under `/api/v1`, Razorpay & Shiprocket integrations (safe mock mode when keys blank), GST tax engine, global sanitized error envelopes, OpenAPI docs at `/api/docs` (dev only) |
+| **Database & Migrations** | MySQL 8+ / MariaDB 10.6+, SQLite 3, or PostgreSQL 16+, SQLAlchemy 2.0, Alembic | ACID transactions (`SELECT ... FOR UPDATE`), schema migrations `0001`–`0013_username_story_rzp_sr` (branding, GST, customer username, editable Our Story, Razorpay/Shiprocket columns) |
+| **Security & Crypto** | `argon2-cffi` (Argon2id), `cryptography` (Fernet), `pyotp`, `Pillow` | HMAC-SHA512 + Argon2id passwords, `HMAC-SHA512` credential/username/mobile blind indexes, Fernet (`AES-128-CBC + HMAC-SHA256`) at-rest PII encryption, CSRF + Origin checks, constant-time HMAC-SHA256 Razorpay & Shiprocket webhook verification |
+| **Infrastructure** | Nginx, systemd, Docker / Docker Compose, Kubernetes (`k8s/`), local disk (`storage/`) | Multi-stage non-root Dockerfiles, Compose one-command stack, K8s manifests with PVCs/TLS Ingress/HPA, Certbot TLS HTTPS, local DB & media backups |
 
 ---
 
@@ -25,9 +25,9 @@
 - **Cart, Checkout & Account (`/cart`, `/checkout`, `/account`, `/orders/:orderNumber/track`):** Persistent DB cart + AES-GCM encrypted guest-cart merge, **10–15 min exclusive low-stock reservation lock** (`POST /checkout/reserve`), **GPS + PIN serviceability verification** (`POST /checkout/verify-location`), **Single-use / member-limited festival & lucky 10%–15% coupons**, saved payment preferences (COD / Manual UPI VPA only), **Account Tabs** (Orders with active **6-Digit Doorstep Delivery OTP**, Notifications, Wishlist, Profile, Addresses, Payment Preferences, Change Password), printable tracking summary, granular tracking stages + delivery date, and a visible **24-hour cancel lock** (`Cancel Locked`).
 
 ### Isolated Administrator Console (`/admin/*`)
-- **Strict 3-Tier RBAC & Isolation:** Separate `/admin/login` (email **or** username) flow, distinct `ko_admin_session` cookie (`SameSite=Strict`, `session_scope='admin'`), self-service admin username/password rotation (`PATCH /admin/auth/credentials`), multi-admin account management (`super_admin`), optional RFC 6238 TOTP 2FA, and backend permission enforcement separating **Super Admin** (`super_admin`), **Admin Manager** (`store_manager`), and **Delivery Person / Order Staff** (`order_staff` completing doorstep deliveries via Customer 6-digit OTP).
+- **Strict 3-Tier RBAC & Unified Login:** Single storefront `/login` page (email **or** username) serves both customers and administrators (including newly created admins) with zero visible admin login link/tab; routes admins to `/admin/dashboard` with distinct `ko_admin_session` cookie (`SameSite=Strict`, `session_scope='admin'`), self-service admin username/password rotation (`PATCH /admin/auth/credentials`), multi-admin account management (`super_admin`), optional RFC 6238 TOTP 2FA, and backend permission enforcement separating **Super Admin** (`super_admin`), **Admin Manager** (`store_manager`), and **Delivery Person / Order Staff** (`order_staff`). Legacy `/admin/login` redirects to `/login`.
 - **Dashboard (`/admin/dashboard`):** Live header **Notification Bell** + browser desktop alerts + optional `ntfy` mobile push, **Timed Top Storefront Offer Bar & Timer** editor (`coupons.manage`), **Super-Admin Investment vs Sales Ledger** (`investments.manage`) + **Profit & Loss P&L** summary (`reports.read`), **Super-Admin Data Reset & Factory Wipe** panel (`data.reset`), **10–25 Day CRM Follow-Up Queue**, **Change My Admin Username & Password** + **`5–6+` Admin Team Management**, 14-day revenue chart, low-stock alerts, recent orders, and interactive **Store Onboarding & Launch Checklist**.
-- **Operations, OTP Deliveries & Reporting:** Customer management & order history (`/admin/customers`), product/category/review moderation with Super-Admin-restricted `cost_price_inr` (`/admin/products`), coupon & lucky-range (`10%–15%`) promo manager (`/admin/coupons`), inventory ledger (`/admin/inventory`), **Delivery Agent assignment, Super-Admin Delivery OTP generation, Customer OTP verification & Order Confirmation with expected delivery date** (`/admin/orders`), Daily/Weekly/Monthly reports with formula-safe CSV/Excel exports (`/admin/reports`), Settings & Contact Inbox (`/admin/settings`), and Security Audit Logs (`/admin/audit-logs`).
+- **Operations & Reporting:** Customer management & order history (`/admin/customers`), product/category/review moderation with Super-Admin-restricted `cost_price_inr` (`/admin/products`), coupon & lucky-range (`10%–15%`) promo manager (`/admin/coupons`), inventory ledger (`/admin/inventory`), **Order Confirmation with expected delivery date, tracking stage updates, Razorpay refunds & Shiprocket controls** (`/admin/orders`; *Doorstep Delivery Assignment & Auto OTP panel removed*), Daily/Weekly/Monthly reports with formula-safe CSV/Excel exports (`/admin/reports`), Settings & Contact Inbox (`/admin/settings`), and Security Audit Logs (`/admin/audit-logs`).
 
 ### Cryptographic Credential & PII Storage & End-to-End Platform Engine
 - **Passwords (`users.password_hash`):** Keyed **HMAC-SHA512** pre-hash combined with memory-hard **Argon2id** (`argon2-cffi`) for both customer and administrator logins (with transparent verification compatibility for existing Argon2id hashes).
@@ -68,6 +68,7 @@
 - [Implementation Roadmap (Milestones 1–16)](docs/08-IMPLEMENTATION-ROADMAP.md)
 - [Physical Server Installation & Public Access Guide](docs/SERVER-INSTALLATION.md)
 - [Automated Backup & Recovery Guide](docs/BACKUP-AND-RECOVERY.md)
+- [Docker & Kubernetes Deployment Guide](docs/DOCKER-AND-KUBERNETES.md)
 - [Owner Onboarding & Launch Checklist](docs/ONBOARDING-CHECKLIST.md)
 - [Client–Developer Payment & Handover Agreement (Markdown Draft)](docs/PROJECT-PAYMENT-AGREEMENT.md)
 - [Project Valuation & INR Handover Agreement (Word .docx)](docs/Karnatik-Organics-Valuation-And-Agreement.docx)
@@ -112,7 +113,7 @@ if (-not (Test-Path .venv)) { python -m venv .venv }
 # Option D (Export standalone phpMyAdmin MySQL & SQLite .sql files to deploy/sql/):
 # .\.venv\Scripts\python.exe scripts\export_mysql_schema.py
 
-# On an existing database after pulling updates (applies Alembic migrations including 0004_invest_otp_offer & seeds safely):
+# On an existing database after pulling updates (applies Alembic migrations through 0013_username_story_rzp_sr & seeds safely):
 .\.venv\Scripts\python.exe scripts\sync_schema_and_seed.py
 
 # Start backend API server:
@@ -132,7 +133,7 @@ npm run build
 
 ### Local Development URLs
 - **Storefront:** `http://localhost:5173`
-- **Admin Console:** `http://localhost:5173/admin/login`
+- **Login (Customers & Admins):** `http://localhost:5173/login` (`/admin/login` redirects here)
 - **Backend Health:** `http://127.0.0.1:8000/api/v1/health`
 - **OpenAPI Docs (dev only):** `http://127.0.0.1:8000/api/docs`
 - **Dynamic Sitemap:** `http://localhost:5173/sitemap.xml` (proxied to FastAPI)
@@ -142,16 +143,17 @@ npm run build
 ## Running Automated Tests
 
 ```powershell
-# Backend tests (auth, RBAC, IDOR, CSRF, uploads, rate limits, SHA-512 crypto, CRM, stock holds, coupons, investments, Delivery OTP, data reset)
+# Backend tests (68 passed — auth, unified login, dynamic per-admin RBAC, super-admin-only theme colours, Ingredients & Our Story CRUD, IDOR, CSRF, uploads, rate limits, SHA-512 crypto, CRM, stock holds, coupons, GST, username, mocked Razorpay & Shiprocket, Delivery OTP, data reset)
 cd "c:\Users\Sanjay G L\Desktop\new page karnatik"
 .\backend\.venv\Scripts\python.exe -m pytest tests/backend -v
 
-# Frontend component, routing, SEO/OG, cookie consent, 24h lock, Delivery OTP & Super-Admin tests
+# Frontend component, routing, SEO/OG, cookie consent, spin wheel, festival themes, gallery & build checks (35 passed)
 cd "c:\Users\Sanjay G L\Desktop\new page karnatik\frontend"
 npm test
+npm run build
 ```
 
-*(Backend tests use isolated temporary SQLite databases and test-only fixtures inside `tests/backend/conftest.py` so local development data is untouched.)*
+*(Backend tests use isolated temporary SQLite databases and test-only fixtures inside `tests/backend/conftest.py` so local development data is untouched. When `RAZORPAY_*`, `SHIPROCKET_*`, and `SMTP_*` keys in `backend/.env` are blank, integrations safely run in mock mode.)*
 
 ---
 

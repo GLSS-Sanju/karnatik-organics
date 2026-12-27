@@ -211,7 +211,7 @@ export function AdminDashboardPage() {
                   Loss: -{formatInr(data.net_loss_inr ?? '0.00')}
                 </p>
               ) : (
-                <p className="mt-1.5 text-lg font-bold text-emerald-700 dark:text-emerald-400">
+                <p className="mt-1.5 text-lg font-bold text-red-700 dark:text-red-400">
                   Profit: +{formatInr(data.net_profit_inr ?? '0.00')}
                 </p>
               )}
@@ -244,7 +244,7 @@ export function AdminDashboardPage() {
                 <p
                   className={`mt-1.5 text-lg font-bold ${
                     Number.parseFloat(data.investment_net_balance_inr ?? '0') >= 0
-                      ? 'text-emerald-700 dark:text-emerald-400'
+                      ? 'text-red-700 dark:text-red-400'
                       : 'text-amber-700 dark:text-amber-400'
                   }`}
                 >

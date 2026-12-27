@@ -7,7 +7,6 @@ import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import type { ProductSummary } from '../types';
 import { getProductPastelTheme, toWebpUrl } from '../utils/productTheme';
-import { ProductBotanicalAccent } from './BotanicalOrnaments';
 
 export function ProductCard({ product }: { product: ProductSummary }) {
   const { addToCart } = useCart();
@@ -91,12 +90,11 @@ export function ProductCard({ product }: { product: ProductSummary }) {
             className="relative z-10 h-full w-full object-contain drop-shadow-sm transition-transform duration-500 ease-out group-hover:scale-105"
           />
         </picture>
-        <ProductBotanicalAccent variant={pastel.variant} />
         <button
           type="button"
           onClick={(e) => void handleSaveWishlist(e)}
           aria-label={`Save ${product.name} to wishlist`}
-          className="absolute right-2.5 top-2.5 z-30 rounded-full bg-white/85 p-1.5 text-[#183D27] shadow-sm transition-colors hover:bg-white dark:bg-slate-900/80 dark:text-amber-300"
+          className="absolute right-2.5 top-2.5 z-30 rounded-full bg-white/85 p-1.5 text-[#9C2220] shadow-sm transition-colors hover:bg-white dark:bg-slate-900/80 dark:text-amber-300"
         >
           <Heart className={`h-3.5 w-3.5 ${savedWish ? 'fill-red-500 text-red-500' : ''}`} />
         </button>
@@ -132,10 +130,10 @@ export function ProductCard({ product }: { product: ProductSummary }) {
           )}
         </div>
 
-        <h3 className="mt-2 font-serif text-base font-bold leading-snug text-[#183D27] dark:text-[var(--text-primary)]">
+        <h3 className="mt-2 font-serif text-base font-bold leading-snug text-[#9C2220] dark:text-[var(--text-primary)]">
           <Link
             to={`/products/${product.slug}`}
-            className="transition-colors hover:text-[#214B32] dark:hover:text-[var(--brand-primary)]"
+            className="transition-colors hover:text-[#7E1B19] dark:hover:text-[var(--brand-primary)]"
           >
             {product.name}
           </Link>
@@ -146,7 +144,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
         </p>
 
         <div className="mt-2.5 flex flex-wrap items-baseline justify-center gap-1.5">
-          <span className="text-sm font-bold text-[#183D27] dark:text-[var(--brand-primary)]">
+          <span className="text-sm font-bold text-[#9C2220] dark:text-[var(--brand-primary)]">
             {formatInr(displayPrice)}
           </span>
           {discPct > 0 && (
@@ -154,7 +152,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
               <span className="text-xs line-through text-[var(--text-muted)]">
                 {formatInr(product.price_inr)}
               </span>
-              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+              <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-800 dark:bg-red-950 dark:text-red-200">
                 -{discPct}%
               </span>
             </>
@@ -167,7 +165,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
             type="button"
             disabled={outOfStock || busy}
             onClick={handleAdd}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#183D27] px-2.5 py-2 text-xs font-semibold text-[#FFFDF6] transition-colors hover:bg-[#214B32] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[var(--brand-primary)] dark:text-slate-950"
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#9C2220] px-2.5 py-2 text-xs font-semibold text-[#FFFDF6] transition-colors hover:bg-[#7E1B19] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[var(--brand-primary)] dark:text-slate-950"
           >
             <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
             <span>Add to Cart</span>
@@ -176,7 +174,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
             type="button"
             disabled={outOfStock || busy}
             onClick={handleBuyNow}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs font-semibold text-[#183D27] transition-colors hover:border-[#183D27]/40 hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50 dark:text-[var(--text-primary)]"
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs font-semibold text-[#9C2220] transition-colors hover:border-[#9C2220]/40 hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50 dark:text-[var(--text-primary)]"
           >
             <Zap className="h-3.5 w-3.5 shrink-0 text-[#C6A65B]" />
             <span>Buy Now</span>

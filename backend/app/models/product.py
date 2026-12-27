@@ -72,6 +72,8 @@ class Product(Base):
     cost_price_inr: Mapped[Decimal] = mapped_column(
         Numeric(10, 2), nullable=False, default=Decimal("0.00")
     )
+    gst_percent: Mapped[Optional[Decimal]] = mapped_column(Numeric(5, 2), nullable=True, default=None)
+    hsn_code: Mapped[Optional[str]] = mapped_column(String(20), nullable=True, default=None)
     weight_grams: Mapped[int] = mapped_column(Integer, nullable=False)
     ingredients: Mapped[str] = mapped_column(Text, nullable=False)
     benefits: Mapped[str] = mapped_column(Text, nullable=False)

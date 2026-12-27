@@ -60,7 +60,7 @@ class SpinWheelSlice(Base):
         Numeric(5, 2), nullable=False, default=Decimal("0.00")
     )
     reward_note: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
-    color_hex: Mapped[str] = mapped_column(String(7), nullable=False, default="#183D27")
+    color_hex: Mapped[str] = mapped_column(String(7), nullable=False, default="#9C2220")
     weight: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
     display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)

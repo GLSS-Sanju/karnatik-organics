@@ -7,16 +7,35 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import AdminPrincipal, require_csrf, require_permission, write_audit_log
+from app.api.deps import (
+    AdminPrincipal,
+    SUPER_ADMIN_ONLY_PERMISSIONS,
+    require_csrf,
+    require_permission,
+    resolve_admin_permissions,
+    write_audit_log,
+)
 from app.core.database import get_db, utcnow
 from app.core.security import hash_lookup_key, hash_password, validate_password_strength
-from app.models.user import AdminUser, Role, User, UserSession
+from app.models.user import AdminUser, Permission, Role, RolePermission, User, UserSession
 from app.schemas.auth import AdminAccountOut, AdminAccountUpdateIn, AdminCreateIn
 
 router = APIRouter(prefix="/admin/users", tags=["admin-users"])
 
 
+def _sanitize_custom_permissions(db: Session, role_name: str, raw: list[str] | None) -> list[str] | None:
+    if role_name == "super_admin" or raw is None:
+        return None
+    valid_codes = {
+        code
+        for code in db.execute(select(Permission.code)).scalars().all()
+        if code not in SUPER_ADMIN_ONLY_PERMISSIONS
+    }
+    return sorted({c for c in raw if isinstance(c, str) and c in valid_codes})
+
+
 def _to_admin_out(user: User, admin_user: AdminUser) -> AdminAccountOut:
+    effective = sorted(resolve_admin_permissions(admin_user))
     return AdminAccountOut(
         id=user.id,
         email=user.email,
@@ -25,6 +44,8 @@ def _to_admin_out(user: User, admin_user: AdminUser) -> AdminAccountOut:
         role=admin_user.role.name if admin_user.role else "order_staff",
         is_active=user.is_active,
         totp_enabled=admin_user.totp_enabled,
+        custom_permissions=list(admin_user.custom_permissions) if admin_user.custom_permissions is not None else None,
+        effective_permissions=effective,
         last_login_at=admin_user.last_login_at,
         created_at=user.created_at,
     )
@@ -38,7 +59,12 @@ def list_admin_accounts(
     rows = (
         db.execute(
             select(AdminUser)
-            .options(joinedload(AdminUser.user), joinedload(AdminUser.role))
+            .options(
+                joinedload(AdminUser.user),
+                joinedload(AdminUser.role)
+                .joinedload(Role.role_permissions)
+                .joinedload(RolePermission.permission),
+            )
             .order_by(AdminUser.created_at.asc())
         )
         .unique()
@@ -98,12 +124,14 @@ def create_admin_account(
     db.add(user)
     db.flush()
 
+    clean_custom = _sanitize_custom_permissions(db, role.name, payload.custom_permissions)
     admin_user = AdminUser(
         user_id=user.id,
         role_id=role.id,
         display_name=payload.display_name,
         username=payload.username,
         username_hash=uname_digest,
+        custom_permissions=clean_custom,
     )
     db.add(admin_user)
     db.flush()
@@ -123,7 +151,12 @@ def create_admin_account(
     loaded = (
         db.execute(
             select(AdminUser)
-            .options(joinedload(AdminUser.user), joinedload(AdminUser.role))
+            .options(
+                joinedload(AdminUser.user),
+                joinedload(AdminUser.role)
+                .joinedload(Role.role_permissions)
+                .joinedload(RolePermission.permission),
+            )
             .where(AdminUser.id == admin_user.id)
         )
         .unique()
@@ -189,6 +222,16 @@ def update_admin_account(
         if not new_role:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid role.")
         admin_user.role_id = new_role.id
+        if new_role.name == "super_admin":
+            admin_user.custom_permissions = None
+
+    effective_role_name = payload.role_name or (admin_user.role.name if admin_user.role else "")
+    if payload.use_role_defaults or effective_role_name == "super_admin":
+        admin_user.custom_permissions = None
+    elif payload.custom_permissions is not None:
+        admin_user.custom_permissions = _sanitize_custom_permissions(
+            db, effective_role_name, payload.custom_permissions
+        )
 
     if payload.is_active is not None:
         if not payload.is_active and admin_user.role and admin_user.role.name == "super_admin":
@@ -248,7 +291,12 @@ def update_admin_account(
     refreshed = (
         db.execute(
             select(AdminUser)
-            .options(joinedload(AdminUser.user), joinedload(AdminUser.role))
+            .options(
+                joinedload(AdminUser.user),
+                joinedload(AdminUser.role)
+                .joinedload(Role.role_permissions)
+                .joinedload(RolePermission.permission),
+            )
             .where(AdminUser.user_id == user_id)
         )
         .unique()

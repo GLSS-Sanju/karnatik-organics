@@ -47,7 +47,7 @@ export function ScrollingTicker({ data }: { data: PublicTickerPayload | null }) 
             <Tag className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>{item.text}</span>
             {item.discount_label && (
-              <span className="rounded bg-[#C6A65B] px-1.5 py-0.5 text-[10px] font-bold text-[#183D27]">
+              <span className="rounded bg-[#C6A65B] px-1.5 py-0.5 text-[10px] font-bold text-[#9C2220]">
                 {item.discount_label}
               </span>
             )}
@@ -131,7 +131,7 @@ export function ScrollingTicker({ data }: { data: PublicTickerPayload | null }) 
     <div
       role="region"
       aria-label="Store announcements and offers"
-      className={`ko-ticker-wrapper relative flex w-full select-none caret-transparent items-center overflow-hidden border-b border-[#C6A65B]/40 bg-[#183D27] py-2 text-xs text-[#FFFDF6] dark:border-[var(--border-subtle)] dark:bg-[#1B2B21] dark:text-[var(--text-primary)] ${
+      className={`ko-ticker-wrapper relative flex w-full select-none caret-transparent items-center overflow-hidden border-b border-[#C6A65B]/40 bg-[#9C2220] py-2 text-xs text-[#FFFDF6] dark:border-[var(--border-subtle)] dark:bg-[#291616] dark:text-[var(--text-primary)] ${
         paused ? 'ko-ticker-paused' : ''
       }`}
       style={{ ['--ko-ticker-duration' as string]: `${durationSeconds}s` } as React.CSSProperties}
@@ -166,7 +166,7 @@ export function ScrollingTicker({ data }: { data: PublicTickerPayload | null }) 
       </div>
 
       {!reducedMotion && (
-        <div className="relative z-10 flex shrink-0 items-center bg-[#183D27] pl-2.5 pr-2.5 before:pointer-events-none before:absolute before:-left-6 before:bottom-0 before:top-0 before:w-6 before:bg-gradient-to-l before:from-[#183D27] before:to-transparent dark:bg-[#1B2B21] dark:before:from-[#1B2B21] sm:pr-3.5">
+        <div className="relative z-10 flex shrink-0 items-center bg-[#9C2220] pl-2.5 pr-2.5 before:pointer-events-none before:absolute before:-left-6 before:bottom-0 before:top-0 before:w-6 before:bg-gradient-to-l before:from-[#9C2220] before:to-transparent dark:bg-[#291616] dark:before:from-[#291616] sm:pr-3.5">
           <button
             type="button"
             onClick={() => setPaused((p) => !p)}

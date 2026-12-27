@@ -190,7 +190,7 @@ export function ContactPage() {
           <div className="card-surface p-6 sm:p-8 lg:col-span-3">
             <h2 className="text-2xl font-bold">Send us a message</h2>
             {submitted && (
-              <div className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+              <div className="mt-4 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
                 Thank you. Your inquiry has been logged and our team will respond soon.
               </div>
             )}

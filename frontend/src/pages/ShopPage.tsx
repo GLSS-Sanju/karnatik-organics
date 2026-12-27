@@ -153,7 +153,7 @@ export function ShopPage() {
           </div>
           <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h1 className="text-3xl font-bold text-[#183D27] dark:text-[var(--text-primary)] sm:text-4xl">
+              <h1 className="text-3xl font-bold text-[#9C2220] dark:text-[var(--text-primary)] sm:text-4xl">
                 Shop Karnatik Organics
               </h1>
               <p className="mt-2 text-sm text-[var(--text-muted)]">

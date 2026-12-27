@@ -5,6 +5,7 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    overflow-x: clip;
   }
 
   body {
@@ -12,7 +13,7 @@
     color: var(--text-primary);
     font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
     line-height: 1.65;
-    overflow-x: hidden;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -55,7 +56,7 @@
   transform: translateY(-1px);
 }
 .dark .btn-primary {
-  color: #0e1610;
+  color: #180B0B;
 }
 
 .btn-secondary {
@@ -67,6 +68,17 @@
 .btn-secondary:hover:not(:disabled) {
   background-color: var(--bg-subtle);
   border-color: var(--accent-sage);
+}
+
+.btn-outline {
+  @apply inline-flex items-center justify-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50;
+  border-color: var(--border-subtle);
+  background-color: transparent;
+  color: var(--text-primary);
+}
+.btn-outline:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+  border-color: var(--brand-primary);
 }
 
 .btn-danger {
@@ -81,13 +93,24 @@
 }
 
 .input-field {
-  @apply w-full rounded-xl border px-3.5 py-2.5 text-sm transition-colors;
+  @apply w-full rounded-xl border px-3.5 py-2.5 text-base sm:text-sm transition-colors;
   background-color: var(--bg-surface);
   border-color: var(--border-subtle);
   color: var(--text-primary);
 }
 .input-field::placeholder {
   color: var(--text-muted);
+}
+
+html[data-cookie-banner='open'] .ko-float-bottom {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(12px);
+}
+
+.ko-float-bottom {
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
 @keyframes koFadeSlideUp {

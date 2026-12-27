@@ -25,10 +25,10 @@ router = APIRouter(prefix="/admin/spin-wheel", tags=["admin-spin-wheel"])
 CACHE_KEY_SPIN_WHEEL = "public:spin_wheel"
 
 DEFAULT_SLICES = [
-    ("5% Off", "percent_off", Decimal("5.00"), None, "#183D27", 30),
+    ("5% Off", "percent_off", Decimal("5.00"), None, "#9C2220", 30),
     ("Better Luck", "better_luck", Decimal("0.00"), None, "#6B7280", 35),
     ("10% Off", "percent_off", Decimal("10.00"), None, "#B45309", 18),
-    ("Free Mini Soap", "free_item", Decimal("0.00"), "Free small soap with next order", "#15803D", 7),
+    ("Free Mini Soap", "free_item", Decimal("0.00"), "Free small soap with next order", "#9C2220", 7),
     ("15% Off", "percent_off", Decimal("15.00"), None, "#991B1B", 10),
 ]
 

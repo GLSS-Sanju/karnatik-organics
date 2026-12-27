@@ -141,13 +141,13 @@ export function OrderTrackingPage() {
               <OrderStatusBadge status={order.status} />
               <OrderStatusBadge status={order.payment_status} />
               {order.gps_verified && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
+                <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-900">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   GPS Verified
                 </span>
               )}
               {order.delivery_otp_verified_at && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
+                <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-900">
                   <ShieldCheck className="h-3.5 w-3.5" />
                   OTP Verified Delivery
                 </span>
@@ -192,9 +192,9 @@ export function OrderTrackingPage() {
           {order.customer_delivery_otp &&
             order.status !== 'delivered' &&
             order.status !== 'cancelled' && (
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-300 bg-emerald-50/90 p-4 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-100">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-red-300 bg-red-50/90 p-4 text-red-950 dark:border-red-800 dark:bg-red-950/60 dark:text-red-100">
                 <div className="flex items-start gap-3">
-                  <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-300" />
+                  <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-red-700 dark:text-red-300" />
                   <div>
                     <p className="text-xs font-bold uppercase tracking-wider">
                       Doorstep Delivery Verification OTP
@@ -204,7 +204,7 @@ export function OrderTrackingPage() {
                     </p>
                   </div>
                 </div>
-                <div className="rounded-lg border border-emerald-400 bg-white px-4 py-2 font-mono text-2xl font-bold tracking-[0.3em] text-emerald-900 shadow-sm dark:bg-emerald-900 dark:text-white">
+                <div className="rounded-lg border border-red-400 bg-white px-4 py-2 font-mono text-2xl font-bold tracking-[0.3em] text-red-900 shadow-sm dark:bg-red-900 dark:text-white">
                   {order.customer_delivery_otp}
                 </div>
               </div>
@@ -282,6 +282,32 @@ export function OrderTrackingPage() {
             </div>
           </div>
 
+          {order.shiprocket_awb_code && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-3 text-xs">
+              <div>
+                <p className="font-bold text-[var(--text-primary)]">
+                  Courier AWB: <span className="font-mono">{order.shiprocket_awb_code}</span>
+                  {order.shiprocket_courier_name ? ` (${order.shiprocket_courier_name})` : ''}
+                </p>
+                {order.shiprocket_tracking_status && (
+                  <p className="mt-0.5 text-[var(--text-muted)]">
+                    Courier Status: <strong>{order.shiprocket_tracking_status}</strong>
+                  </p>
+                )}
+              </div>
+              {order.shiprocket_tracking_url && (
+                <a
+                  href={order.shiprocket_tracking_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-secondary px-3 py-1.5 text-xs"
+                >
+                  Track Courier
+                </a>
+              )}
+            </div>
+          )}
+
           <div className="mt-8">
             <OrderProgressTracker status={order.status} />
           </div>
@@ -323,7 +349,7 @@ export function OrderTrackingPage() {
                 ))}
               </ul>
               {order.coupon_code && (
-                <p className="mt-2 flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-1.5 text-xs text-emerald-900">
+                <p className="mt-2 flex items-center justify-between rounded-lg bg-red-50 px-3 py-1.5 text-xs text-red-900">
                   <span className="inline-flex items-center gap-1 font-semibold">
                     <Tag className="h-3.5 w-3.5" />
                     Coupon {order.coupon_code} ({order.coupon_discount_percent || '0'}%)

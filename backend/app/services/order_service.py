@@ -28,6 +28,7 @@ from app.models.product import Inventory, InventoryTransaction, Product
 from app.models.user import CustomerProfile, User
 from app.schemas.order import CartItemOut, CartOut, CheckoutIn
 from app.services.coupon_service import validate_coupon_for_user
+from app.services.gst_service import compute_order_gst_breakdown, generate_invoice_number
 from app.services.notification_service import create_order_placed_notification, ensure_utc
 
 ALLOWED_ADMIN_TRANSITIONS: Dict[str, List[str]] = {
@@ -211,7 +212,36 @@ def build_cart_response(db: Session, user_id: uuid.UUID) -> CartOut:
         )
 
     shipping = calculate_shipping(subtotal, store_settings)
-    total = (subtotal + shipping).quantize(Decimal("0.01"))
+    gst_enabled = bool(getattr(store_settings, "gst_enabled", False))
+    gst_price_mode = str(getattr(store_settings, "gst_price_mode", "inclusive") or "inclusive")
+    default_gst_pct = Decimal(getattr(store_settings, "default_gst_percent", Decimal("18.00")) or Decimal("18.00"))
+    gst_lines = []
+    for row in rows:
+        product = row.product
+        if not product or not product.is_active:
+            continue
+        p_gst = getattr(product, "gst_percent", None)
+        eff_rate = Decimal(p_gst) if p_gst is not None else default_gst_pct
+        gst_lines.append({
+            "line_total_inr": (product.effective_price_inr * row.quantity).quantize(Decimal("0.01")),
+            "gst_percent": eff_rate,
+            "hsn_code": getattr(product, "hsn_code", None),
+        })
+    gst_info = compute_order_gst_breakdown(
+        lines=gst_lines,
+        discount_inr=Decimal("0.00"),
+        gst_enabled=gst_enabled,
+        price_mode=gst_price_mode,
+        business_state=str(getattr(store_settings, "business_state", "Karnataka") or "Karnataka"),
+        customer_state=str(getattr(store_settings, "business_state", "Karnataka") or "Karnataka"),
+    )
+    taxable_val = Decimal(str(gst_info.get("taxable_value_inr", Decimal("0.00"))))
+    cgst_val = Decimal(str(gst_info.get("cgst_inr", Decimal("0.00"))))
+    sgst_val = Decimal(str(gst_info.get("sgst_inr", Decimal("0.00"))))
+    igst_val = Decimal(str(gst_info.get("igst_inr", Decimal("0.00"))))
+    total_gst_val = Decimal(str(gst_info.get("total_gst_inr", Decimal("0.00"))))
+    gst_addon = total_gst_val if (gst_enabled and gst_price_mode == "exclusive") else Decimal("0.00")
+    total = (subtotal + gst_addon + shipping).quantize(Decimal("0.01"))
 
     return CartOut(
         items=items_out,
@@ -222,6 +252,13 @@ def build_cart_response(db: Session, user_id: uuid.UUID) -> CartOut:
             Decimal("0.01")
         ),
         total_inr=total,
+        gst_enabled=gst_enabled,
+        gst_price_mode=gst_price_mode,
+        taxable_value_inr=taxable_val,
+        cgst_inr=cgst_val,
+        sgst_inr=sgst_val,
+        igst_inr=igst_val,
+        total_gst_inr=total_gst_val,
         active_hold_expires_at=active_hold_expires_at,
     )
 
@@ -348,7 +385,11 @@ def place_order_transaction(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="UPI manual payment is not configured.",
             )
-    if payload.payment_method == "gateway" and not app_settings.payment_gateway_enabled:
+    if payload.payment_method == "gateway" and not (
+        app_settings.payment_gateway_enabled
+        or app_settings.razorpay_configured
+        or not app_settings.is_production
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Online payment gateway is not enabled on this server.",
@@ -503,8 +544,34 @@ def place_order_transaction(
         )
 
     discounted_subtotal = max(Decimal("0.00"), subtotal - discount_inr).quantize(Decimal("0.01"))
+    gst_enabled = bool(getattr(store_settings, "gst_enabled", False))
+    gst_mode = str(getattr(store_settings, "gst_price_mode", "inclusive") or "inclusive")
+    default_gst_rate = Decimal(getattr(store_settings, "default_gst_percent", Decimal("18.00")) or Decimal("0.00"))
+    gst_calc = compute_order_gst_breakdown(
+        lines=[
+            {
+                "line_total_inr": lt,
+                "gst_percent": (
+                    Decimal(prod.gst_percent) if prod.gst_percent is not None else default_gst_rate
+                ),
+                "hsn_code": prod.hsn_code,
+            }
+            for prod, _inv, _qty, _orig, _unit, lt in order_items_to_create
+        ],
+        discount_inr=discount_inr,
+        gst_enabled=gst_enabled,
+        price_mode=gst_mode,
+        business_state=str(getattr(store_settings, "business_state", "Karnataka") or "Karnataka"),
+        customer_state=str(shipping_snapshot.get("state") or ""),
+    )
+    gst_added = Decimal(str(gst_calc["gst_added_to_total_inr"]))
     shipping_charge = calculate_shipping(discounted_subtotal, store_settings).quantize(Decimal("0.01"))
-    total_amount = (discounted_subtotal + shipping_charge).quantize(Decimal("0.01"))
+    total_amount = (discounted_subtotal + gst_added + shipping_charge).quantize(Decimal("0.01"))
+    inv_num = (
+        generate_invoice_number(str(getattr(store_settings, "invoice_prefix", "KO-INV") or "KO-INV"))
+        if gst_enabled
+        else None
+    )
 
     if payload.payment_method == "cod":
         initial_payment_status = "pending_collection"
@@ -526,6 +593,16 @@ def place_order_transaction(
         coupon_discount_percent=applied_coupon_pct,
         shipping_charge_inr=shipping_charge,
         total_inr=total_amount,
+        invoice_number=inv_num,
+        gst_enabled_snapshot=gst_enabled,
+        gstin_snapshot=str(getattr(store_settings, "gstin", "") or "") if gst_enabled else "",
+        gst_price_mode_snapshot=gst_mode,
+        gst_place_of_supply=str(shipping_snapshot.get("state") or ""),
+        taxable_value_inr=Decimal(str(gst_calc["taxable_value_inr"])),
+        cgst_inr=Decimal(str(gst_calc["cgst_inr"])),
+        sgst_inr=Decimal(str(gst_calc["sgst_inr"])),
+        igst_inr=Decimal(str(gst_calc["igst_inr"])),
+        total_gst_inr=Decimal(str(gst_calc["total_gst_inr"])),
         status="order_placed",
         tracking_stage="order_placed",
         tracking_location="Order Received",
@@ -540,7 +617,10 @@ def place_order_transaction(
     db.flush()
 
     created_order_items: List[OrderItem] = []
-    for product, inv, qty, orig_price, unit_price, line_total in order_items_to_create:
+    gst_line_snaps = list(gst_calc["lines"])  # type: ignore[arg-type]
+    for (product, inv, qty, orig_price, unit_price, line_total), gsnap in zip(
+        order_items_to_create, gst_line_snaps
+    ):
         inv.available_quantity -= qty
         inv.updated_at = utcnow()
         oi = OrderItem(
@@ -553,6 +633,13 @@ def place_order_transaction(
             unit_cost_inr=Decimal(product.cost_price_inr or 0).quantize(Decimal("0.01")),
             quantity=qty,
             line_total_inr=line_total,
+            hsn_code_snapshot=gsnap["hsn_code_snapshot"],
+            gst_percent_snapshot=Decimal(str(gsnap["gst_percent_snapshot"])),
+            taxable_value_inr=Decimal(str(gsnap["taxable_value_inr"])),
+            gst_amount_inr=Decimal(str(gsnap["gst_amount_inr"])),
+            cgst_inr=Decimal(str(gsnap["cgst_inr"])),
+            sgst_inr=Decimal(str(gsnap["sgst_inr"])),
+            igst_inr=Decimal(str(gsnap["igst_inr"])),
         )
         db.add(oi)
         created_order_items.append(oi)

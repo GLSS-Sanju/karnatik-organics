@@ -90,7 +90,7 @@ function VideoTile({
           aria-hidden="true"
           className="absolute inset-0 flex items-center justify-center bg-black/15 opacity-90 transition-opacity group-hover:bg-black/30"
         >
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-[#183D27] shadow-lg transition-transform group-hover:scale-110">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-[#9C2220] shadow-lg transition-transform group-hover:scale-110">
             <Play className="h-5 w-5 fill-current pl-0.5" />
           </span>
         </span>
@@ -103,7 +103,7 @@ function VideoTile({
         {video.product_slug && video.product_name && (
           <Link
             to={`/products/${video.product_slug}`}
-            className="mt-2 inline-flex items-center justify-between gap-2 rounded-lg bg-[var(--bg-subtle)] px-2.5 py-1.5 text-[11px] font-semibold text-[#183D27] transition-colors hover:bg-[var(--accent-pastel)] dark:text-[var(--brand-primary)]"
+            className="mt-2 inline-flex items-center justify-between gap-2 rounded-lg bg-[var(--bg-subtle)] px-2.5 py-1.5 text-[11px] font-semibold text-[#9C2220] transition-colors hover:bg-[var(--accent-pastel)] dark:text-[var(--brand-primary)]"
           >
             <span className="truncate">
               {video.product_name}
@@ -225,7 +225,7 @@ export function VideoRow({ data }: { data: PublicVideosPayload | null }) {
           </p>
           <h2
             id="video-row-heading"
-            className="mt-1 font-serif text-2xl font-bold text-[#183D27] dark:text-[var(--text-primary)] sm:text-3xl"
+            className="mt-1 font-serif text-2xl font-bold text-[#9C2220] dark:text-[var(--text-primary)] sm:text-3xl"
           >
             Watch &amp; Explore Our Soaps
           </h2>
@@ -301,7 +301,7 @@ export function VideoRow({ data }: { data: PublicVideosPayload | null }) {
                 autoPlay
                 playsInline
                 poster={modalVideo.poster_path || undefined}
-                className="max-h-[70vh] w-full object-contain"
+                className="max-h-[70dvh] w-full object-contain"
               >
                 {modalVideo.webm_path && <source src={modalVideo.webm_path} type="video/webm" />}
                 {modalVideo.mp4_path && <source src={modalVideo.mp4_path} type="video/mp4" />}

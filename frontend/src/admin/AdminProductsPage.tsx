@@ -20,6 +20,8 @@ interface ProductFormState {
   price_inr: string;
   discount_percent: string;
   cost_price_inr: string;
+  gst_percent: string;
+  hsn_code: string;
   weight_grams: string;
   ingredients: string;
   benefits: string;
@@ -127,6 +129,8 @@ export function AdminProductsPage() {
       price_inr: '199.00',
       discount_percent: '0.00',
       cost_price_inr: '0.00',
+      gst_percent: '',
+      hsn_code: '',
       weight_grams: '100',
       ingredients: '',
       benefits: '',
@@ -157,6 +161,8 @@ export function AdminProductsPage() {
       price_inr: String(detail.price_inr),
       discount_percent: String(detail.discount_percent ?? '0.00'),
       cost_price_inr: String(detail.cost_price_inr ?? '0.00'),
+      gst_percent: detail.gst_percent != null ? String(detail.gst_percent) : '',
+      hsn_code: detail.hsn_code || '',
       weight_grams: String(detail.weight_grams),
       ingredients: detail.ingredients,
       benefits: detail.benefits,
@@ -191,6 +197,8 @@ export function AdminProductsPage() {
             ...(canManageInvestments
               ? { cost_price_inr: Number(editing.cost_price_inr || 0) }
               : {}),
+            gst_percent: editing.gst_percent.trim() === '' ? null : Number(editing.gst_percent),
+            hsn_code: editing.hsn_code.trim() || null,
             weight_grams: Number(editing.weight_grams),
             ingredients: editing.ingredients.trim(),
             benefits: editing.benefits.trim(),
@@ -223,6 +231,8 @@ export function AdminProductsPage() {
             ...(canManageInvestments
               ? { cost_price_inr: Number(editing.cost_price_inr || 0) }
               : {}),
+            gst_percent: editing.gst_percent.trim() === '' ? null : Number(editing.gst_percent),
+            hsn_code: editing.hsn_code.trim() || null,
             weight_grams: Number(editing.weight_grams),
             ingredients: editing.ingredients.trim(),
             benefits: editing.benefits.trim(),
@@ -418,7 +428,7 @@ export function AdminProductsPage() {
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                       p.is_active
-                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
+                        ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200'
                         : 'bg-slate-200 text-slate-700'
                     }`}
                   >
@@ -498,7 +508,7 @@ export function AdminProductsPage() {
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         >
-          <div className="card-surface max-h-[90vh] w-full max-w-3xl overflow-y-auto p-6">
+          <div className="card-surface max-h-[90dvh] w-full max-w-3xl overflow-y-auto p-6">
             <div className="flex items-center justify-between">
               <h2 className="text-2xl font-bold">
                 {editing.id ? `Edit ${editing.name}` : 'Create Product'}
@@ -691,6 +701,33 @@ export function AdminProductsPage() {
                   />
                 </div>
               )}
+
+              <div>
+                <label className="block text-xs font-semibold">
+                  GST Rate (%) — Optional (blank uses store default)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="28"
+                  placeholder="e.g. 18"
+                  value={editing.gst_percent}
+                  onChange={(e) => setEditing({ ...editing, gst_percent: e.target.value })}
+                  className="input-field mt-1"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold">HSN Code (Optional)</label>
+                <input
+                  type="text"
+                  maxLength={20}
+                  placeholder="e.g. 3401"
+                  value={editing.hsn_code}
+                  onChange={(e) => setEditing({ ...editing, hsn_code: e.target.value })}
+                  className="input-field mt-1 font-mono text-xs"
+                />
+              </div>
 
               {!editing.id && (
                 <>

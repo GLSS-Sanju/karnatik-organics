@@ -54,7 +54,7 @@ export function ForgotPasswordPage() {
           )}
 
           {responseMsg ? (
-            <div className="mt-5 space-y-3 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+            <div className="mt-5 space-y-3 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-950 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
               <p>{responseMsg}</p>
               {smtpConfigured === false && (
                 <p className="text-xs opacity-85">

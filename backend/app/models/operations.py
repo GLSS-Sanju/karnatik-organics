@@ -91,6 +91,30 @@ class StoreSettings(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1, autoincrement=False)
     business_name: Mapped[str] = mapped_column(String(150), nullable=False, default="Karnatik Organics")
+    tagline: Mapped[str] = mapped_column(
+        String(160), nullable=False, default="Feel the real. Be the real."
+    )
+    logo_url: Mapped[Optional[str]] = mapped_column(String(300), nullable=True, default=None)
+    previous_logo_url: Mapped[Optional[str]] = mapped_column(String(300), nullable=True, default=None)
+    favicon_url: Mapped[Optional[str]] = mapped_column(String(300), nullable=True, default=None)
+    og_image_url: Mapped[Optional[str]] = mapped_column(String(300), nullable=True, default=None)
+    brand_primary_hex: Mapped[str] = mapped_column(String(7), nullable=False, default="#9C2220")
+    brand_hover_hex: Mapped[str] = mapped_column(String(7), nullable=False, default="#7E1B19")
+    branding_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    # GST & tax billing settings
+    gst_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    gstin: Mapped[str] = mapped_column(String(20), nullable=False, default="")
+    business_state: Mapped[str] = mapped_column(String(100), nullable=False, default="Karnataka")
+    default_gst_percent: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), nullable=False, default=Decimal("18.00")
+    )
+    gst_price_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="inclusive")
+    invoice_prefix: Mapped[str] = mapped_column(String(16), nullable=False, default="KO-INV")
+    # Editable Our Story / About page content
+    our_story_heading: Mapped[Optional[str]] = mapped_column(String(200), nullable=True, default=None)
+    our_story_body: Mapped[Optional[str]] = mapped_column(Text, nullable=True, default=None)
+    our_story_mission: Mapped[Optional[str]] = mapped_column(Text, nullable=True, default=None)
+    our_story_vision: Mapped[Optional[str]] = mapped_column(Text, nullable=True, default=None)
     business_email: Mapped[str] = mapped_column(
         String(255), nullable=False, default="Karnatikorganics@gmail.com"
     )

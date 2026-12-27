@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, KeyRound, Printer, Search, ShieldCheck, Truck, UserCheck } from 'lucide-react';
+import { Eye, KeyRound, Printer, Search, ShieldCheck } from 'lucide-react';
 import { apiFetch, formatInr } from '../api/client';
 import { OrderStatusBadge, formatOrderStatus } from '../components/OrderStatusBadge';
 import { SEOHead } from '../components/SEOHead';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { useToast } from '../context/ToastContext';
-import type { DeliveryAgent, OrderDetail, OrderSummary } from '../types';
+import type { OrderDetail, OrderSummary } from '../types';
 import { AdminLayout } from './AdminLayout';
 
 const NEXT_STATUS_OPTIONS: Record<string, string[]> = {
@@ -32,11 +32,6 @@ export function AdminOrdersPage() {
   const [trackingLocation, setTrackingLocation] = useState('');
   const [statusNote, setStatusNote] = useState('');
   const [paymentStatus, setPaymentStatus] = useState('');
-  const [agents, setAgents] = useState<DeliveryAgent[]>([]);
-  const [assignedAgentId, setAssignedAgentId] = useState('');
-  const [otpInput, setOtpInput] = useState('');
-  const [otpLocation, setOtpLocation] = useState('');
-  const [otpNote, setOtpNote] = useState('');
   const [overrideMode, setOverrideMode] = useState(false);
   const [overrideReason, setOverrideReason] = useState('');
   const [reconData, setReconData] = useState<{
@@ -91,13 +86,6 @@ export function AdminOrdersPage() {
     void loadOrders();
   }, [statusFilter]);
 
-  useEffect(() => {
-    if (!canUpdate) return;
-    apiFetch<DeliveryAgent[]>('/api/v1/admin/orders/delivery-agents')
-      .then((rows) => setAgents(Array.isArray(rows) ? rows : []))
-      .catch(() => setAgents([]));
-  }, [canUpdate]);
-
   const syncSelectedOrder = (detail: OrderDetail) => {
     setSelected(detail);
     setNewStatus(getNextOptions(detail.status)[0] || '');
@@ -110,10 +98,6 @@ export function AdminOrdersPage() {
     setTrackingLocation(detail.tracking_location || '');
     setStatusNote('');
     setPaymentStatus(detail.payment_status);
-    setAssignedAgentId(detail.assigned_delivery_user_id || '');
-    setOtpInput('');
-    setOtpLocation(detail.tracking_location || '');
-    setOtpNote('');
     setOverrideMode(false);
     setOverrideReason('');
   };
@@ -126,8 +110,8 @@ export function AdminOrdersPage() {
   const handleStatusUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected || !newStatus) return;
-    if (newStatus === 'delivered' && !overrideMode && !otpInput.trim()) {
-      showToast('Use Customer 6-Digit Delivery OTP below or enable Super-Admin Override.', 'error');
+    if (newStatus === 'delivered' && !overrideMode) {
+      showToast('Enable Super-Admin Override to mark this order delivered.', 'error');
       return;
     }
     setBusy(true);
@@ -141,12 +125,8 @@ export function AdminOrdersPage() {
       if (deliveryDate) {
         payload.expected_delivery_date = `${deliveryDate}T18:00:00Z`;
       }
-      if (newStatus === 'delivered') {
-        if (overrideMode) {
-          payload.override_reason = overrideReason.trim();
-        } else {
-          payload.delivery_otp = otpInput.trim();
-        }
+      if (newStatus === 'delivered' && overrideMode) {
+        payload.override_reason = overrideReason.trim();
       }
       const updated = await apiFetch<OrderDetail>(`/api/v1/admin/orders/${selected.id}/status`, {
         method: 'PATCH',
@@ -167,74 +147,6 @@ export function AdminOrdersPage() {
     }
   };
 
-  const handleAssignDelivery = async () => {
-    if (!selected) return;
-    setBusy(true);
-    try {
-      const updated = await apiFetch<OrderDetail>(
-        `/api/v1/admin/orders/${selected.id}/assign-delivery`,
-        {
-          method: 'PATCH',
-          body: JSON.stringify({
-            delivery_user_id: assignedAgentId || null,
-            generate_otp: true,
-          }),
-        },
-      );
-      syncSelectedOrder(updated);
-      await loadOrders();
-      showToast('Delivery agent updated & customer Delivery OTP ensured.', 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to assign delivery person.', 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleGenerateDeliveryOtp = async () => {
-    if (!selected) return;
-    setBusy(true);
-    try {
-      const updated = await apiFetch<OrderDetail>(
-        `/api/v1/admin/orders/${selected.id}/generate-delivery-otp`,
-        { method: 'POST' },
-      );
-      syncSelectedOrder(updated);
-      await loadOrders();
-      showToast('Fresh 6-digit Delivery OTP sent to customer dashboard.', 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to generate OTP.', 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleVerifyDeliveryOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selected || !otpInput.trim()) return;
-    setBusy(true);
-    try {
-      const updated = await apiFetch<OrderDetail>(
-        `/api/v1/admin/orders/${selected.id}/verify-delivery-otp`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            otp: otpInput.trim(),
-            location: otpLocation.trim() || null,
-            note: otpNote.trim() || null,
-          }),
-        },
-      );
-      syncSelectedOrder(updated);
-      await loadOrders();
-      showToast('Customer OTP verified! Order marked Delivered.', 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Invalid Delivery OTP.', 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handlePaymentUpdate = async () => {
     if (!selected || !paymentStatus) return;
     setBusy(true);
@@ -248,6 +160,63 @@ export function AdminOrdersPage() {
       showToast('Payment status updated.', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Payment update failed.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRefundOrder = async () => {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ refund_id: string; mock_mode?: boolean }>(
+        `/api/v1/admin/orders/${selected.id}/refund`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ reason: 'Refunded by administrator' }),
+        },
+      );
+      await openOrder(selected.id);
+      await loadOrders();
+      showToast(
+        `Refund processed (${res.refund_id})${res.mock_mode ? ' [mock]' : ''}.`,
+        'success',
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Refund failed.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleShiprocketAction = async (action: 'create' | 'awb' | 'cancel' | 'track') => {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      if (action === 'track') {
+        const res = await apiFetch<{ current_status: string; mock_mode?: boolean }>(
+          `/api/v1/orders/${encodeURIComponent(selected.order_number)}/shiprocket/track`,
+        );
+        showToast(
+          `Shiprocket status: ${res.current_status}${res.mock_mode ? ' [mock]' : ''}`,
+          'info',
+        );
+      } else {
+        const res = await apiFetch<{ status?: string; awb_code?: string; mock_mode?: boolean }>(
+          `/api/v1/admin/orders/${selected.id}/shiprocket/${action}`,
+          { method: 'POST' },
+        );
+        showToast(
+          action === 'awb'
+            ? `AWB assigned: ${res.awb_code}${res.mock_mode ? ' [mock]' : ''}`
+            : `Shiprocket ${action}: ${res.status || 'OK'}${res.mock_mode ? ' [mock]' : ''}`,
+          'success',
+        );
+      }
+      await openOrder(selected.id);
+      await loadOrders();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Shiprocket action failed.', 'error');
     } finally {
       setBusy(false);
     }
@@ -326,7 +295,7 @@ export function AdminOrdersPage() {
         <div
           className={`mt-4 rounded-xl border p-4 text-xs ${
             reconData.healthy
-              ? 'border-emerald-300 bg-emerald-50/80 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100'
+              ? 'border-red-300 bg-red-50/80 text-red-950 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100'
               : 'border-red-300 bg-red-50/80 text-red-950 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100'
           }`}
         >
@@ -426,7 +395,7 @@ export function AdminOrdersPage() {
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         >
-          <div className="card-surface max-h-[90vh] w-full max-w-3xl overflow-y-auto p-6">
+          <div className="card-surface max-h-[90dvh] w-full max-w-3xl overflow-y-auto p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <h2 className="text-2xl font-bold">{selected.order_number}</h2>
@@ -478,7 +447,7 @@ export function AdminOrdersPage() {
                 <p className="font-bold">Financial &amp; Delivery Summary</p>
                 <p className="mt-1">Subtotal: {formatInr(selected.subtotal_inr)}</p>
                 {Number.parseFloat(selected.discount_inr || '0') > 0 && (
-                  <p className="text-emerald-700 dark:text-emerald-400">
+                  <p className="text-red-700 dark:text-red-400">
                     Discount ({selected.coupon_code || 'Promo'}): -{formatInr(selected.discount_inr || '0')}
                   </p>
                 )}
@@ -509,7 +478,7 @@ export function AdminOrdersPage() {
                 )}
                 <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
                   {selected.delivery_otp_verified_at ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-900">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-900">
                       <ShieldCheck className="h-3 w-3" />
                       OTP Verified Delivery
                     </span>
@@ -549,121 +518,6 @@ export function AdminOrdersPage() {
 
             {canUpdate && (
               <div className="no-print mt-6 space-y-5 border-t border-[var(--border-subtle)] pt-5">
-                {/* Assign Delivery Agent & Super-Admin Generate OTP */}
-                {selected.status !== 'delivered' && selected.status !== 'cancelled' && (
-                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="flex items-center gap-1.5 text-xs font-bold uppercase text-[var(--text-muted)]">
-                          <Truck className="h-4 w-4 text-[var(--brand-primary)]" />
-                          Doorstep Delivery Assignment &amp; Auto OTP
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                          {selected.delivery_otp_ready
-                            ? '6-digit OTP was automatically generated and sent to the customer account.'
-                            : 'Assign a delivery person to automatically generate and send the 6-digit OTP.'}
-                        </p>
-                      </div>
-                      {canOverrideOtp && selected.delivery_otp_ready && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleGenerateDeliveryOtp()}
-                          className="btn-secondary px-3 py-1 text-xs"
-                        >
-                          <KeyRound className="h-3.5 w-3.5" />
-                          Regenerate OTP
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                      <div className="sm:col-span-2">
-                        <label htmlFor="assign-agent" className="block text-[11px] font-semibold">
-                          Assigned Delivery Person / Staff
-                        </label>
-                        <select
-                          id="assign-agent"
-                          value={assignedAgentId}
-                          onChange={(e) => setAssignedAgentId(e.target.value)}
-                          className="input-field mt-1 text-xs"
-                        >
-                          <option value="">Unassigned</option>
-                          {agents.map((ag) => (
-                            <option key={ag.id} value={ag.id}>
-                              {ag.display_name} ({ag.role === 'order_staff' ? 'Delivery Person' : ag.role})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="flex items-end">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleAssignDelivery()}
-                          className="btn-secondary w-full justify-center py-2 text-xs"
-                        >
-                          <UserCheck className="h-3.5 w-3.5" />
-                          Assign &amp; Issue OTP
-                        </button>
-                      </div>
-                    </div>
-
-                    <form
-                      onSubmit={handleVerifyDeliveryOtp}
-                      className="mt-4 grid gap-2.5 border-t border-[var(--border-subtle)] pt-3 sm:grid-cols-4"
-                    >
-                      <div>
-                        <label htmlFor="verify-otp" className="block text-[11px] font-semibold">
-                          Customer 6-Digit OTP *
-                        </label>
-                        <input
-                          id="verify-otp"
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={6}
-                          required
-                          placeholder="e.g. 482913"
-                          value={otpInput}
-                          onChange={(e) => setOtpInput(e.target.value)}
-                          className="input-field mt-1 font-mono text-sm tracking-widest"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="verify-loc" className="block text-[11px] font-semibold">
-                          Drop Location
-                        </label>
-                        <input
-                          id="verify-loc"
-                          type="text"
-                          placeholder="Doorstep verified"
-                          value={otpLocation}
-                          onChange={(e) => setOtpLocation(e.target.value)}
-                          className="input-field mt-1 text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="verify-note" className="block text-[11px] font-semibold">
-                          Delivery Note
-                        </label>
-                        <input
-                          id="verify-note"
-                          type="text"
-                          placeholder="Handed to customer"
-                          value={otpNote}
-                          onChange={(e) => setOtpNote(e.target.value)}
-                          className="input-field mt-1 text-xs"
-                        />
-                      </div>
-                      <div className="flex items-end">
-                        <button type="submit" disabled={busy} className="btn-primary w-full py-2 text-xs">
-                          Verify OTP &amp; Deliver
-                        </button>
-                      </div>
-                    </form>
-                  </div>
-                )}
-
                 <div className="grid gap-4 sm:grid-cols-2">
                   {nextStatusChoices.length > 0 && (
                     <form onSubmit={handleStatusUpdate} className="space-y-2.5">
@@ -797,6 +651,81 @@ export function AdminOrdersPage() {
                     >
                       Update Payment Status
                     </button>
+                    {selected.payment_status === 'paid' && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleRefundOrder()}
+                        className="btn-danger w-full text-xs"
+                      >
+                        Issue Refund (Razorpay / Mock)
+                      </button>
+                    )}
+                    {selected.razorpay_payment_id && (
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Razorpay Payment ID: <code className="font-mono">{selected.razorpay_payment_id}</code>
+                      </p>
+                    )}
+                    {selected.razorpay_refund_id && (
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Refund ID: <code className="font-mono">{selected.razorpay_refund_id}</code>
+                      </p>
+                    )}
+
+                    <div className="mt-4 space-y-2 border-t border-[var(--border-subtle)] pt-3">
+                      <p className="text-xs font-bold uppercase text-[var(--text-muted)]">
+                        Shiprocket Courier (Mock Mode if Keys Blank)
+                      </p>
+                      {selected.shiprocket_shipment_id && (
+                        <p className="text-[11px] text-[var(--text-muted)]">
+                          Shipment: <code className="font-mono">{selected.shiprocket_shipment_id}</code>
+                          {selected.shiprocket_awb_code ? ` • AWB: ${selected.shiprocket_awb_code}` : ''}
+                          {selected.shiprocket_tracking_status ? ` • ${selected.shiprocket_tracking_status}` : ''}
+                        </p>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        {!selected.shiprocket_shipment_id && selected.status !== 'cancelled' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleShiprocketAction('create')}
+                            className="btn-secondary px-3 py-1.5 text-xs"
+                          >
+                            Create Shipment
+                          </button>
+                        )}
+                        {selected.shiprocket_shipment_id && !selected.shiprocket_awb_code && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleShiprocketAction('awb')}
+                            className="btn-secondary px-3 py-1.5 text-xs"
+                          >
+                            Generate AWB
+                          </button>
+                        )}
+                        {selected.shiprocket_awb_code && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleShiprocketAction('track')}
+                            className="btn-secondary px-3 py-1.5 text-xs"
+                          >
+                            Refresh Tracking
+                          </button>
+                        )}
+                        {selected.shiprocket_order_id && selected.shiprocket_tracking_status !== 'Cancelled' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleShiprocketAction('cancel')}
+                            className="btn-danger px-3 py-1.5 text-xs"
+                          >
+                            Cancel Shipment
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>

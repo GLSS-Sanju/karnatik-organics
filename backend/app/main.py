@@ -75,6 +75,7 @@ def create_app() -> FastAPI:
                         "/api/v1/admin/home-banners",
                         "/api/v1/admin/festivals",
                         "/api/v1/admin/pages/media/image",
+                        "/api/v1/admin/settings/branding/",
                     )
                 )
                 and request.method in ("POST", "PATCH")
@@ -223,13 +224,15 @@ def create_app() -> FastAPI:
 
     @app.get("/media/home/{subdir}/{filename}")
     def serve_home_media(subdir: str, filename: str):
-        """Serve validated local homepage banners, posters, and converted videos safely."""
-        if subdir not in {"banners", "videos", "posters"}:
+        """Serve validated local homepage banners, posters, branding assets, and videos safely."""
+        if subdir not in {"banners", "videos", "posters", "branding"}:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found.")
         if "/" in filename or "\\" in filename or ".." in filename or not filename:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found.")
         ext_media_map = {
             ".webp": "image/webp",
+            ".png": "image/png",
+            ".ico": "image/x-icon",
             ".webm": "video/webm",
             ".mp4": "video/mp4",
         }

@@ -8,7 +8,10 @@ import { useToast } from '../context/ToastContext';
 import type { AuditLogEntry, ContactMessageItem, PublicStoreInfo } from '../types';
 import { AdminAccessManager } from './AdminAccessManager';
 import { AdminLayout } from './AdminLayout';
+import { BrandingThemeCard } from './BrandingThemeCard';
+import { GstSettingsCard } from './GstSettingsCard';
 import { HomepageSectionsCard } from './HomepageSectionsCard';
+import { OurStorySettingsCard } from './OurStorySettingsCard';
 
 export function AdminSettingsPage() {
   const { admin, refreshAdmin, hasPermission } = useAdminAuth();
@@ -383,7 +386,7 @@ export function AdminSettingsPage() {
 
           {admin?.totp_enabled ? (
             <form onSubmit={handleDisableTotp} className="mt-4 space-y-3">
-              <p className="rounded-lg bg-emerald-50 p-2.5 text-xs font-semibold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+              <p className="rounded-lg bg-red-50 p-2.5 text-xs font-semibold text-red-900 dark:bg-red-950 dark:text-red-200">
                 Two-Factor Authentication is ACTIVE.
               </p>
               <input
@@ -427,6 +430,15 @@ export function AdminSettingsPage() {
           )}
         </div>
       </div>
+
+      {/* Website Branding, Logo, Independent Favicon & Theme Colours */}
+      {form && (
+        <div className="mt-8 space-y-8">
+          <BrandingThemeCard form={form} onUpdated={setForm} />
+          <GstSettingsCard form={form} onUpdated={setForm} />
+          <OurStorySettingsCard form={form} onUpdated={setForm} />
+        </div>
+      )}
 
       {/* Homepage Section Visibility Switches */}
       <div className="mt-8">

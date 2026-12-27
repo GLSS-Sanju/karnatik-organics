@@ -172,7 +172,7 @@ export function AdminCustomersPage() {
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                         c.is_active
-                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
+                          ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200'
                           : 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200'
                       }`}
                     >
@@ -223,7 +223,7 @@ export function AdminCustomersPage() {
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         >
-          <div className="card-surface max-h-[85vh] w-full max-w-2xl overflow-y-auto p-6">
+          <div className="card-surface max-h-[85dvh] w-full max-w-2xl overflow-y-auto p-6">
             <div className="flex items-start justify-between">
               <div>
                 <h2 className="text-2xl font-bold">{selected.full_name}</h2>

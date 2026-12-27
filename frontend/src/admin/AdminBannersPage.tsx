@@ -80,7 +80,7 @@ export function AdminBannersPage() {
     }
     return {
       label: 'Live on Home Page',
-      cls: 'text-emerald-700 dark:text-emerald-400',
+      cls: 'text-red-700 dark:text-red-400',
     };
   };
 
@@ -496,7 +496,7 @@ export function AdminBannersPage() {
                           onClick={() => void handleToggle(b)}
                           className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
                             b.is_active
-                              ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
+                              ? 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200'
                               : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
                           }`}
                         >

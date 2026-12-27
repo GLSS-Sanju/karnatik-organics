@@ -41,6 +41,7 @@ PERMISSIONS_CATALOG: List[Tuple[str, str]] = [
     ("data.reset", "Reset or purge store operational or full catalog data"),
     ("delivery.otp_override", "Generate delivery OTPs and override delivery confirmation"),
     ("homepage.manage", "Manage homepage banner slider, scrolling ticker, video row, and section visibility"),
+    ("content.manage", "Create, edit, and delete Ingredients & Our Story content"),
 ]
 
 ROLE_DEFINITIONS: Dict[str, Tuple[str, List[str]]] = {
@@ -62,6 +63,7 @@ ROLE_DEFINITIONS: Dict[str, Tuple[str, List[str]]] = {
             "crm.manage",
             "notifications.read",
             "homepage.manage",
+            "content.manage",
         ],
     ),
     "order_staff": (

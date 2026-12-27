@@ -384,7 +384,7 @@ export function AdminTickerPage() {
                                 (Auto-hidden: expired, inactive, or full)
                               </span>
                             ) : (
-                              <span className="text-emerald-700 dark:text-emerald-400">
+                              <span className="text-red-700 dark:text-red-400">
                                 (Live coupon)
                               </span>
                             )}
@@ -407,7 +407,7 @@ export function AdminTickerPage() {
                           onClick={() => void handleToggle(item)}
                           className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
                             item.is_active
-                              ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
+                              ? 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200'
                               : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
                           }`}
                         >

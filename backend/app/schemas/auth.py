@@ -52,14 +52,20 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: str = Field(min_length=5, max_length=254)
+    email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=128)
     remember_me: bool = False
+    totp_code: Optional[str] = Field(default=None, max_length=12)
 
     @field_validator("email")
     @classmethod
     def normalize_email(cls, v: str) -> str:
-        return normalize_email_address(v, allow_local=True)
+        cleaned = v.strip().lower()
+        if "@" in cleaned:
+            return normalize_email_address(cleaned, allow_local=True)
+        if not re.match(r"^[a-z0-9._-]{3,60}$", cleaned):
+            raise ValueError("Enter a valid email address or username.")
+        return cleaned
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -98,6 +104,7 @@ class ChangePasswordRequest(BaseModel):
 class CustomerProfileUpdate(BaseModel):
     full_name: str = Field(min_length=2, max_length=120)
     mobile_number: str = Field(min_length=10, max_length=20)
+    username: Optional[str] = Field(default=None, max_length=60)
 
     @field_validator("full_name")
     @classmethod
@@ -105,6 +112,18 @@ class CustomerProfileUpdate(BaseModel):
         cleaned = sanitize_text(v)
         if len(cleaned) < 2:
             raise ValueError("Full name must be at least 2 characters.")
+        return cleaned
+
+    @field_validator("username")
+    @classmethod
+    def clean_username(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip().lower()
+        if not cleaned:
+            return ""
+        if not re.match(r"^[a-z0-9._-]{3,60}$", cleaned):
+            raise ValueError("Username must be 3-60 characters (letters, numbers, ., _, -).")
         return cleaned
 
     @field_validator("mobile_number")
@@ -122,6 +141,7 @@ class CustomerMeOut(BaseModel):
     id: uuid.UUID
     email: str
     full_name: str
+    username: Optional[str] = None
     mobile_number: str
     is_active: bool
     created_at: datetime
@@ -259,6 +279,7 @@ class AdminCreateIn(BaseModel):
     password: str = Field(min_length=10, max_length=128)
     role_name: str = Field(default="store_manager", pattern="^(super_admin|store_manager|order_staff)$")
     is_active: bool = True
+    custom_permissions: Optional[List[str]] = None
 
     @field_validator("display_name")
     @classmethod
@@ -285,6 +306,8 @@ class AdminAccountUpdateIn(BaseModel):
     role_name: Optional[str] = Field(default=None, pattern="^(super_admin|store_manager|order_staff)$")
     is_active: Optional[bool] = None
     new_password: Optional[str] = Field(default=None, min_length=10, max_length=128)
+    custom_permissions: Optional[List[str]] = None
+    use_role_defaults: bool = False
 
     @field_validator("display_name")
     @classmethod
@@ -310,6 +333,8 @@ class AdminAccountOut(BaseModel):
     role: str
     is_active: bool
     totp_enabled: bool
+    custom_permissions: Optional[List[str]] = None
+    effective_permissions: List[str] = Field(default_factory=list)
     last_login_at: Optional[datetime] = None
     created_at: datetime
 

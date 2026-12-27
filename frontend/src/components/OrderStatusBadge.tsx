@@ -22,7 +22,7 @@ export function formatOrderStatus(status: string): string {
 export function OrderStatusBadge({ status }: { status: string }) {
   const tone =
     status === 'delivered' || status === 'paid'
-      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
+      ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200'
       : status === 'cancelled' || status === 'failed'
       ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200'
       : status === 'verification_pending' || status === 'pending_collection'

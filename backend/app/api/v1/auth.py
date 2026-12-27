@@ -5,7 +5,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import (
     clear_auth_cookies,
@@ -13,13 +13,16 @@ from app.api.deps import (
     get_optional_customer,
     issue_csrf_cookie,
     require_csrf,
+    resolve_admin_permissions,
     set_session_cookie,
+    write_audit_log,
 )
 from app.core.config import get_settings
 from app.core.database import get_db, utcnow
 from app.core.email import send_email_if_configured
 from app.core.rate_limit import get_client_ip, rate_limiter
 from app.core.security import (
+    ADMIN_SESSION_COOKIE,
     CSRF_COOKIE,
     CUSTOMER_SESSION_COOKIE,
     generate_opaque_token,
@@ -28,9 +31,19 @@ from app.core.security import (
     hash_token,
     validate_password_strength,
     verify_password,
+    verify_totp_code,
 )
-from app.models.user import CustomerProfile, PasswordResetToken, User, UserSession
+from app.models.user import (
+    AdminUser,
+    CustomerProfile,
+    PasswordResetToken,
+    Role,
+    RolePermission,
+    User,
+    UserSession,
+)
 from app.schemas.auth import (
+    AdminMeOut,
     ChangePasswordRequest,
     CustomerMeOut,
     ForgotPasswordRequest,
@@ -142,38 +155,164 @@ def register_customer(
         id=user.id,
         email=user.email,
         full_name=profile.full_name,
+        username=profile.username,
         mobile_number=profile.mobile_number,
         is_active=user.is_active,
         created_at=user.created_at,
     )
 
 
-@router.post("/login", response_model=CustomerMeOut, dependencies=[Depends(require_csrf)])
+@router.post("/login", dependencies=[Depends(require_csrf)])
 def login_customer(
     payload: LoginRequest,
     request: Request,
     response: Response,
     db: Session = Depends(get_db),
-) -> CustomerMeOut:
-    """Authenticate customer and issue HttpOnly session cookie."""
-    ip = get_client_ip(request)
-    email_digest = hash_lookup_key(payload.email, purpose="email")
-    rate_limiter.check("customer_login_ip", ip, max_requests=20, window_seconds=300)
-    rate_limiter.check("customer_login_acct", f"{ip}:{email_digest[:16]}", max_requests=6, window_seconds=300)
+) -> dict:
+    """Unified login by email or username for customers and administrators.
 
-    user = db.execute(
-        select(User).where(User.email_hash == email_digest, User.user_type == "customer")
-    ).scalar_one_or_none()
+    Preserves strict session isolation: admin accounts receive an admin-scoped
+    HttpOnly SameSite=Strict cookie; customer accounts receive a customer-scoped
+    HttpOnly SameSite=Lax cookie.
+    """
+    ip = get_client_ip(request)
+    identifier = payload.email.strip().lower()
+    is_email = "@" in identifier
+    ident_digest = hash_lookup_key(identifier, purpose="email" if is_email else "customer_username")
+    admin_uname_digest = None if is_email else hash_lookup_key(identifier, purpose="admin_username")
+    acct_rate_key = f"{ip}:{(admin_uname_digest or ident_digest)[:16]}"
+    rate_limiter.check("customer_login_ip", ip, max_requests=20, window_seconds=300)
+    rate_limiter.check("customer_login_acct", acct_rate_key, max_requests=6, window_seconds=300)
+
+    user: Optional[User] = None
+    if is_email:
+        user = db.execute(select(User).where(User.email_hash == ident_digest)).scalar_one_or_none()
+    else:
+        matched_profile = db.execute(
+            select(CustomerProfile).where(CustomerProfile.username_hash == ident_digest)
+        ).scalar_one_or_none()
+        if matched_profile:
+            user = db.execute(
+                select(User).where(User.id == matched_profile.user_id, User.user_type == "customer")
+            ).scalar_one_or_none()
+        if not user and admin_uname_digest:
+            matched_admin = db.execute(
+                select(AdminUser).where(AdminUser.username_hash == admin_uname_digest)
+            ).scalar_one_or_none()
+            if matched_admin:
+                user = db.execute(
+                    select(User).where(User.id == matched_admin.user_id, User.user_type == "admin")
+                ).scalar_one_or_none()
+
     if not user or not verify_password(payload.password, user.password_hash):
+        if user and user.user_type == "admin":
+            write_audit_log(
+                db,
+                action="admin.login_failed",
+                resource_type="admin_auth",
+                details={"ident_hash": (admin_uname_digest or ident_digest)[:16]},
+                request=request,
+            )
+            db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email address or password.",
+            detail="Invalid email/username or password.",
         )
+
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Your account is currently suspended. Please contact support.",
         )
+
+    settings = get_settings()
+    now = utcnow()
+
+    if user.user_type == "admin":
+        admin_user = (
+            db.execute(
+                select(AdminUser)
+                .options(
+                    joinedload(AdminUser.role)
+                    .joinedload(Role.role_permissions)
+                    .joinedload(RolePermission.permission)
+                )
+                .where(AdminUser.user_id == user.id)
+            )
+            .unique()
+            .scalar_one_or_none()
+        )
+        if not admin_user or not admin_user.role:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Administrator role is missing.",
+            )
+
+        if admin_user.totp_enabled:
+            if not payload.totp_code:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="TOTP verification code required.",
+                )
+            if not verify_totp_code(admin_user.totp_secret_encrypted, payload.totp_code):
+                write_audit_log(
+                    db,
+                    action="admin.login_totp_failed",
+                    resource_type="admin_auth",
+                    actor_user_id=user.id,
+                    actor_role=admin_user.role.name,
+                    request=request,
+                )
+                db.commit()
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid TOTP verification code.",
+                )
+
+        ttl_seconds = settings.session_admin_hours * 3600
+        raw_session = generate_opaque_token(32)
+        db.add(
+            UserSession(
+                user_id=user.id,
+                token_hash=hash_token(raw_session),
+                session_scope="admin",
+                remember_me=False,
+                ip_address=ip,
+                user_agent=(request.headers.get("user-agent") or "")[:500],
+                expires_at=now + timedelta(seconds=ttl_seconds),
+            )
+        )
+        admin_user.last_login_at = now
+        write_audit_log(
+            db,
+            action="admin.login_success",
+            resource_type="admin_auth",
+            resource_id=str(user.id),
+            actor_user_id=user.id,
+            actor_role=admin_user.role.name,
+            request=request,
+        )
+        db.commit()
+
+        clear_auth_cookies(response, CUSTOMER_SESSION_COOKIE)
+        set_session_cookie(response, ADMIN_SESSION_COOKIE, raw_session, ttl_seconds, same_site="strict")
+        issue_csrf_cookie(response, token=request.cookies.get(CSRF_COOKIE))
+
+        perms = sorted(resolve_admin_permissions(admin_user))
+        admin_out = AdminMeOut(
+            id=user.id,
+            email=user.email,
+            username=admin_user.username,
+            display_name=admin_user.display_name,
+            role=admin_user.role.name,
+            permissions=perms,
+            totp_enabled=admin_user.totp_enabled,
+        ).model_dump(mode="json")
+        return {
+            "account_type": "admin",
+            "redirect_to": "/admin/dashboard",
+            "admin": admin_out,
+        }
 
     profile = db.execute(
         select(CustomerProfile).where(CustomerProfile.user_id == user.id)
@@ -184,7 +323,6 @@ def login_customer(
             detail="Customer profile incomplete.",
         )
 
-    settings = get_settings()
     ttl_seconds = (
         settings.session_customer_remember_days * 86400
         if payload.remember_me
@@ -199,22 +337,29 @@ def login_customer(
             remember_me=payload.remember_me,
             ip_address=ip,
             user_agent=(request.headers.get("user-agent") or "")[:500],
-            expires_at=utcnow() + timedelta(seconds=ttl_seconds),
+            expires_at=now + timedelta(seconds=ttl_seconds),
         )
     )
     db.commit()
 
+    clear_auth_cookies(response, ADMIN_SESSION_COOKIE)
     set_session_cookie(response, CUSTOMER_SESSION_COOKIE, raw_session, ttl_seconds, same_site="lax")
     issue_csrf_cookie(response, token=request.cookies.get(CSRF_COOKIE))
 
-    return CustomerMeOut(
+    customer_out = CustomerMeOut(
         id=user.id,
         email=user.email,
         full_name=profile.full_name,
+        username=profile.username,
         mobile_number=profile.mobile_number,
         is_active=user.is_active,
         created_at=user.created_at,
-    )
+    ).model_dump(mode="json")
+    return {
+        **customer_out,
+        "account_type": "customer",
+        "redirect_to": "/account",
+    }
 
 
 @router.post("/logout", dependencies=[Depends(require_csrf)])
@@ -253,6 +398,7 @@ def get_customer_me(
         id=customer.id,
         email=customer.email,
         full_name=profile.full_name,
+        username=profile.username,
         mobile_number=profile.mobile_number,
         is_active=customer.is_active,
         created_at=customer.created_at,

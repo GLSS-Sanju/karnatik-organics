@@ -15,6 +15,24 @@ from app.schemas.order import OrderSummaryOut
 
 class PublicStoreInfoOut(BaseModel):
     business_name: str
+    tagline: str = "Feel the real. Be the real."
+    logo_url: Optional[str] = None
+    previous_logo_url: Optional[str] = None
+    favicon_url: Optional[str] = None
+    og_image_url: Optional[str] = None
+    brand_primary_hex: str = "#9C2220"
+    brand_hover_hex: str = "#7E1B19"
+    branding_version: int = 1
+    gst_enabled: bool = False
+    gstin: str = ""
+    business_state: str = "Karnataka"
+    default_gst_percent: Decimal = Decimal("18.00")
+    gst_price_mode: str = "inclusive"
+    invoice_prefix: str = "KO-INV"
+    our_story_heading: Optional[str] = None
+    our_story_body: Optional[str] = None
+    our_story_mission: Optional[str] = None
+    our_story_vision: Optional[str] = None
     business_email: str
     business_phone: str
     whatsapp_number: str
@@ -45,6 +63,21 @@ class PublicStoreInfoOut(BaseModel):
 
 class StoreSettingsUpdateIn(BaseModel):
     business_name: Optional[str] = Field(default=None, min_length=2, max_length=150)
+    tagline: Optional[str] = Field(default=None, max_length=160)
+    brand_primary_hex: Optional[str] = Field(default=None, max_length=7)
+    brand_hover_hex: Optional[str] = Field(default=None, max_length=7)
+    gst_enabled: Optional[bool] = None
+    gstin: Optional[str] = Field(default=None, max_length=20)
+    business_state: Optional[str] = Field(default=None, max_length=100)
+    default_gst_percent: Optional[Decimal] = Field(
+        default=None, ge=Decimal("0.00"), le=Decimal("28.00")
+    )
+    gst_price_mode: Optional[str] = Field(default=None, pattern="^(inclusive|exclusive)$")
+    invoice_prefix: Optional[str] = Field(default=None, max_length=16)
+    our_story_heading: Optional[str] = Field(default=None, max_length=200)
+    our_story_body: Optional[str] = Field(default=None, max_length=5000)
+    our_story_mission: Optional[str] = Field(default=None, max_length=2000)
+    our_story_vision: Optional[str] = Field(default=None, max_length=2000)
     business_email: Optional[str] = Field(default=None, max_length=255)
     business_phone: Optional[str] = Field(default=None, max_length=30)
     whatsapp_number: Optional[str] = Field(default=None, max_length=30)
@@ -76,6 +109,11 @@ class StoreSettingsUpdateIn(BaseModel):
 
     @field_validator(
         "business_name",
+        "tagline",
+        "our_story_heading",
+        "our_story_body",
+        "our_story_mission",
+        "our_story_vision",
         "business_email",
         "business_phone",
         "whatsapp_number",
@@ -89,6 +127,34 @@ class StoreSettingsUpdateIn(BaseModel):
     @classmethod
     def clean_opt_text(cls, v: Optional[str]) -> Optional[str]:
         return sanitize_text(v) if v is not None else None
+
+    @field_validator("gstin")
+    @classmethod
+    def validate_gstin_field(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip().upper()
+        if cleaned and not re.match(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$", cleaned):
+            raise ValueError("Invalid GSTIN format (expected 15-character Indian GSTIN).")
+        return cleaned
+
+    @field_validator("invoice_prefix")
+    @classmethod
+    def clean_invoice_prefix(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = re.sub(r"[^A-Za-z0-9-]", "", v.strip().upper())[:16]
+        return cleaned or "KO-INV"
+
+    @field_validator("brand_primary_hex", "brand_hover_hex")
+    @classmethod
+    def validate_brand_hex(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip().upper()
+        if not re.match(r"^#[0-9A-F]{6}$", cleaned):
+            raise ValueError("Colour must be a valid 6-digit hex code like #9C2220.")
+        return cleaned
 
     @field_validator("promo_offer_code")
     @classmethod

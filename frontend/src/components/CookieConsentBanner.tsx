@@ -44,12 +44,27 @@ export function CookieConsentBanner() {
   const [analytics, setAnalytics] = useState(false);
   const [thirdPartyMaps, setThirdPartyMaps] = useState(true);
 
-  if (!loaded || consent) return null;
+  const visible = loaded && !consent;
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (visible) {
+      document.documentElement.setAttribute('data-cookie-banner', 'open');
+    } else {
+      document.documentElement.removeAttribute('data-cookie-banner');
+    }
+    return () => {
+      document.documentElement.removeAttribute('data-cookie-banner');
+    };
+  }, [visible]);
+
+  if (!visible) return null;
 
   return (
     <aside
       aria-label="Cookie and Privacy Consent"
-      className="no-print fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-4xl rounded-2xl border border-[#C6A65B]/50 bg-[#183D27] p-4 text-xs text-[#F8F5EB] shadow-2xl sm:p-5"
+      style={{ bottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
+      className="no-print fixed left-4 right-4 z-50 mx-auto max-w-4xl rounded-2xl border border-[#C6A65B]/50 bg-[#9C2220] p-4 text-xs text-[#F8F5EB] shadow-2xl sm:p-5"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
@@ -91,7 +106,7 @@ export function CookieConsentBanner() {
           <button
             type="button"
             onClick={() => void updateConsent(true, true)}
-            className="rounded-full bg-[#C6A65B] px-4 py-1.5 font-bold text-[#183D27] hover:bg-[#d6b76c]"
+            className="rounded-full bg-[#C6A65B] px-4 py-1.5 font-bold text-[#9C2220] hover:bg-[#d6b76c]"
           >
             Accept All
           </button>
@@ -101,7 +116,7 @@ export function CookieConsentBanner() {
       {customize && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-3">
           <div className="flex flex-wrap gap-4">
-            <span className="inline-flex items-center gap-1.5 text-[#A8B99A]">
+            <span className="inline-flex items-center gap-1.5 text-[#E2B9B8]">
               <ShieldCheck className="h-3.5 w-3.5" /> Essential Auth/CSRF (Always Active)
             </span>
             <label className="inline-flex items-center gap-1.5 cursor-pointer">
@@ -124,7 +139,7 @@ export function CookieConsentBanner() {
           <button
             type="button"
             onClick={() => void updateConsent(analytics, thirdPartyMaps)}
-            className="rounded-full bg-white px-3.5 py-1 font-bold text-[#183D27]"
+            className="rounded-full bg-white px-3.5 py-1 font-bold text-[#9C2220]"
           >
             Save Preferences
           </button>

@@ -178,13 +178,13 @@ export function ProductMediaGallery({
                 className="h-full w-full object-cover opacity-80"
               />
             ) : (
-              <div className="h-full w-full bg-[#183D27]/70" />
+              <div className="h-full w-full bg-[#9C2220]/70" />
             )}
             <span
               aria-hidden="true"
               className="absolute inset-0 flex items-center justify-center bg-black/25"
             >
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/95 text-[#183D27] shadow">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/95 text-[#9C2220] shadow">
                 <Play className="h-3.5 w-3.5 fill-current pl-0.5" />
               </span>
             </span>
@@ -269,7 +269,7 @@ export function ProductMediaGallery({
                     />
                   )}
                   <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/25">
-                    <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/95 text-[#183D27] shadow-xl transition-transform hover:scale-105">
+                    <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/95 text-[#9C2220] shadow-xl transition-transform hover:scale-105">
                       <Play className="h-7 w-7 fill-current pl-1" aria-hidden="true" />
                     </span>
                     <span className="rounded-full bg-black/65 px-3 py-1 text-xs font-semibold">
@@ -376,12 +376,12 @@ export function ProductMediaGallery({
             </>
           )}
 
-          <div onClick={(e) => e.stopPropagation()} className="max-h-[85vh] max-w-4xl">
+          <div onClick={(e) => e.stopPropagation()} className="max-h-[85dvh] max-w-4xl">
             {current.kind === 'image' ? (
               <img
                 src={current.image.file_path}
                 alt={current.image.alt_text || productName}
-                className="max-h-[82vh] max-w-full rounded-xl object-contain"
+                className="max-h-[82dvh] max-w-full rounded-xl object-contain"
               />
             ) : (
               <video
@@ -389,7 +389,7 @@ export function ProductMediaGallery({
                 controls
                 playsInline
                 poster={current.video.poster_path || undefined}
-                className="max-h-[82vh] max-w-full rounded-xl bg-black"
+                className="max-h-[82dvh] max-w-full rounded-xl bg-black"
               >
                 {current.video.webm_path && (
                   <source src={current.video.webm_path} type="video/webm" />

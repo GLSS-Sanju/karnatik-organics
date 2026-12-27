@@ -15,8 +15,8 @@ export function LoginPage() {
   return (
     <>
       <SEOHead
-        title="Customer Login"
-        description="Sign in to your Karnatik Organics customer account to manage orders and track deliveries."
+        title="Login"
+        description="Sign in to your Karnatik Organics account."
         canonicalPath="/login"
         noIndex
       />

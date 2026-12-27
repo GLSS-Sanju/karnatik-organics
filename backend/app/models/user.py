@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, String, Uuid, event
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, JSON, String, Uuid, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.crypto_types import ProtectedText
@@ -57,13 +57,18 @@ class CustomerProfile(Base):
     """Customer-specific personal profile details."""
 
     __tablename__ = "customer_profiles"
-    __table_args__ = (Index("ix_customer_profiles_mobile_hash", "mobile_hash"),)
+    __table_args__ = (
+        Index("ix_customer_profiles_mobile_hash", "mobile_hash"),
+        Index("ix_customer_profiles_username_hash", "username_hash", unique=True),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True
     )
     full_name: Mapped[str] = mapped_column(ProtectedText, nullable=False)
+    username: Mapped[Optional[str]] = mapped_column(ProtectedText, nullable=True)
+    username_hash: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, unique=True)
     mobile_number: Mapped[str] = mapped_column(ProtectedText, nullable=False)
     mobile_hash: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     terms_accepted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
@@ -138,6 +143,7 @@ class AdminUser(Base):
     username_hash: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, unique=True)
     totp_secret_encrypted: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     totp_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    custom_permissions: Mapped[Optional[List[str]]] = mapped_column(JSON, nullable=True)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -211,6 +217,11 @@ def _sync_customer_mobile_hash(_mapper, _connection, target: CustomerProfile) ->
     if target.mobile_number:
         plain = decrypt_pii(target.mobile_number) or ""
         target.mobile_hash = hash_lookup_key(plain, purpose="mobile")
+    if target.username:
+        plain_u = (decrypt_pii(target.username) or "").strip().lower()
+        target.username_hash = hash_lookup_key(plain_u, purpose="customer_username") if plain_u else None
+    else:
+        target.username_hash = None
 
 
 @event.listens_for(AdminUser, "before_insert")

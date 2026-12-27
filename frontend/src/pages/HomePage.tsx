@@ -23,7 +23,6 @@ import {
 } from 'lucide-react';
 import { apiFetch, formatInr } from '../api/client';
 import { Accordion } from '../components/Accordion';
-import { BotanicalCornerBranch, BotanicalSprig } from '../components/BotanicalOrnaments';
 import { HeroBannerSlider } from '../components/HeroBannerSlider';
 import { ProductCard } from '../components/ProductCard';
 import { QualityBadgesStrip } from '../components/QualityBadgesStrip';
@@ -277,10 +276,10 @@ export function HomePage() {
       />
 
       {showWelcomeBar && (
-        <div className="border-b border-[#DDD6C3] bg-[#FFFDF6] px-4 py-2.5 text-xs text-[#183D27] dark:border-[var(--border-subtle)] dark:bg-[var(--bg-subtle)] dark:text-[var(--text-primary)]">
+        <div className="border-b border-[#DDD6C3] bg-[#FFFDF6] px-4 py-2.5 text-xs text-[#9C2220] dark:border-[var(--border-subtle)] dark:bg-[var(--bg-subtle)] dark:text-[var(--text-primary)]">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 sm:px-6 lg:px-8">
             <p className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-[#183D27] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#FFFDF6]">
+              <span className="rounded-full bg-[#9C2220] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#FFFDF6]">
                 Getting Started
               </span>
               <span>
@@ -329,23 +328,18 @@ export function HomePage() {
         </picture>
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#F8F5EB] via-[#F8F5EB]/92 to-[#F8F5EB]/25 dark:from-[#111914]/92 dark:via-[#111914]/72 dark:to-[#111914]/30"
-        />
-        <BotanicalCornerBranch
-          flip
-          className="absolute -left-4 -top-4 h-32 w-40 opacity-35 dark:opacity-50 sm:h-40 sm:w-48"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#F8F5EB] via-[#F8F5EB]/92 to-[#F8F5EB]/25 dark:from-[#191111]/92 dark:via-[#191111]/72 dark:to-[#191111]/30"
         />
 
         <div className="relative mx-auto grid max-w-7xl items-center gap-8 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-16">
           <div className="animate-fade-up lg:col-span-5">
             <div className="mb-2 flex items-center gap-2">
-              <BotanicalSprig className="h-5 w-12" />
-              <span className="text-xs font-semibold uppercase tracking-widest text-[#214B32] dark:text-[var(--brand-primary)]">
+              <span className="text-xs font-semibold uppercase tracking-widest text-[#7E1B19] dark:text-[var(--brand-primary)]">
                 Feel the real. Be the real.
               </span>
             </div>
 
-            <h1 className="font-serif text-4xl font-bold leading-[1.1] text-[#183D27] dark:text-[var(--text-primary)] sm:text-5xl lg:text-[3.35rem]">
+            <h1 className="font-serif text-4xl font-bold leading-[1.1] text-[#9C2220] dark:text-[var(--text-primary)] sm:text-5xl lg:text-[3.35rem]">
               Give Your Skin
               <br />
               The Real Soap.
@@ -359,14 +353,14 @@ export function HomePage() {
             <div className="mt-7 flex flex-wrap items-center gap-4">
               <Link
                 to="/shop"
-                className="inline-flex items-center gap-2 rounded-full bg-[#183D27] px-7 py-3 text-sm font-semibold text-[#FFFDF6] shadow-md ring-1 ring-[#C6A65B]/40 transition-all hover:-translate-y-0.5 hover:bg-[#214B32] dark:bg-[var(--brand-primary)] dark:text-slate-950"
+                className="inline-flex items-center gap-2 rounded-full bg-[#9C2220] px-7 py-3 text-sm font-semibold text-[#FFFDF6] shadow-md ring-1 ring-[#C6A65B]/40 transition-all hover:-translate-y-0.5 hover:bg-[#7E1B19] dark:bg-[var(--brand-primary)] dark:text-slate-950"
               >
                 Shop Now
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link
                 to="/ingredients"
-                className="text-sm font-semibold text-[#183D27] underline decoration-[#A8B99A] decoration-2 underline-offset-4 transition-colors hover:text-[#214B32] dark:text-[var(--brand-primary)]"
+                className="text-sm font-semibold text-[#9C2220] underline decoration-[#E2B9B8] decoration-2 underline-offset-4 transition-colors hover:text-[#7E1B19] dark:text-[var(--brand-primary)]"
               >
                 Explore Ingredients
               </Link>
@@ -398,8 +392,7 @@ export function HomePage() {
       {/* Featured Products — Our Curated Collection */}
       <section className="mx-auto max-w-7xl px-4 pb-8 pt-12 sm:px-6 lg:px-8">
         <div className="text-center">
-          <BotanicalSprig className="mx-auto mb-1 h-5 w-11" />
-          <h2 className="font-serif text-3xl font-bold text-[#183D27] dark:text-[var(--text-primary)] sm:text-4xl">
+          <h2 className="font-serif text-3xl font-bold text-[#9C2220] dark:text-[var(--text-primary)] sm:text-4xl">
             Our Curated Collection
           </h2>
           <p className="mt-1 text-sm text-[var(--text-muted)]">Nature&apos;s best, for your skin</p>
@@ -453,12 +446,12 @@ export function HomePage() {
           <div className="rounded-2xl border border-[#C6A65B]/45 bg-[#FFFDF6] p-5 shadow-xs dark:border-[var(--border-subtle)] dark:bg-[var(--bg-surface)]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Tag className="h-5 w-5 text-[#183D27] dark:text-[var(--brand-primary)]" />
-                <h2 id="deals-heading" className="font-serif text-xl font-bold text-[#183D27] dark:text-[var(--text-primary)]">
+                <Tag className="h-5 w-5 text-[#9C2220] dark:text-[var(--brand-primary)]" />
+                <h2 id="deals-heading" className="font-serif text-xl font-bold text-[#9C2220] dark:text-[var(--text-primary)]">
                   Deals &amp; Festival Offers
                 </h2>
               </div>
-              <Link to="/shop" className="text-xs font-semibold text-[#183D27] underline dark:text-[var(--brand-primary)]">
+              <Link to="/shop" className="text-xs font-semibold text-[#9C2220] underline dark:text-[var(--brand-primary)]">
                 Apply at Checkout &rarr;
               </Link>
             </div>
@@ -469,7 +462,7 @@ export function HomePage() {
                   className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-[#C6A65B] bg-[#F8F5EB]/70 px-4 py-3 text-xs dark:bg-[var(--bg-subtle)]"
                 >
                   <div>
-                    <p className="font-serif text-sm font-bold text-[#183D27] dark:text-[var(--brand-primary)]">
+                    <p className="font-serif text-sm font-bold text-[#9C2220] dark:text-[var(--brand-primary)]">
                       {offer.discount_mode === 'lucky_range'
                         ? `Lucky ${offer.lucky_min_percent}%–${offer.lucky_max_percent}% Off`
                         : `${offer.discount_percent}% Off`}
@@ -501,10 +494,10 @@ export function HomePage() {
       {customer && buyAgain.length > 0 && (
         <section aria-labelledby="buy-again-heading" className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between">
-            <h2 id="buy-again-heading" className="font-serif text-2xl font-bold text-[#183D27] dark:text-[var(--text-primary)]">
+            <h2 id="buy-again-heading" className="font-serif text-2xl font-bold text-[#9C2220] dark:text-[var(--text-primary)]">
               Buy Again
             </h2>
-            <Link to="/account" className="text-xs font-semibold text-[#183D27] underline dark:text-[var(--brand-primary)]">
+            <Link to="/account" className="text-xs font-semibold text-[#9C2220] underline dark:text-[var(--brand-primary)]">
               View Past Orders
             </Link>
           </div>
@@ -521,7 +514,7 @@ export function HomePage() {
         <div className="rounded-2xl border border-[#DDD6C3] bg-[#EAE5D2] px-4 py-5 shadow-xs dark:border-[var(--border-subtle)] dark:bg-[var(--bg-subtle)] sm:px-6">
           <h2
             id="why-choose-heading"
-            className="mb-4 text-center font-serif text-xl font-bold text-[#183D27] dark:text-[var(--text-primary)] sm:text-2xl"
+            className="mb-4 text-center font-serif text-xl font-bold text-[#9C2220] dark:text-[var(--text-primary)] sm:text-2xl"
           >
             Why Choose Karnatik Organics?
           </h2>
@@ -532,11 +525,11 @@ export function HomePage() {
                 className="group flex items-center gap-3 px-2 lg:justify-center"
                 title={desc}
               >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#5F7D4C]/45 bg-[#FFFDF6]/80 text-[#183D27] transition-colors group-hover:bg-[#183D27] group-hover:text-[#FFFDF6] dark:bg-[var(--bg-surface)] dark:text-[var(--brand-primary)]">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#8F2A28]/45 bg-[#FFFDF6]/80 text-[#9C2220] transition-colors group-hover:bg-[#9C2220] group-hover:text-[#FFFDF6] dark:bg-[var(--bg-surface)] dark:text-[var(--brand-primary)]">
                   <Icon className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 className="font-serif text-sm font-bold leading-snug text-[#183D27] dark:text-[var(--text-primary)]">
+                  <h3 className="font-serif text-sm font-bold leading-snug text-[#9C2220] dark:text-[var(--text-primary)]">
                     {title}
                   </h3>
                   <p className="mt-0.5 text-[11px] leading-tight text-[var(--text-muted)] lg:hidden xl:block">
@@ -557,13 +550,13 @@ export function HomePage() {
               <p className="text-xs font-bold uppercase tracking-widest text-[var(--accent-earth)]">
                 Popular Choices
               </p>
-              <h2 className="mt-1 font-serif text-2xl font-bold text-[#183D27] dark:text-[var(--text-primary)] sm:text-3xl">
+              <h2 className="mt-1 font-serif text-2xl font-bold text-[#9C2220] dark:text-[var(--text-primary)] sm:text-3xl">
                 Best-Selling Soaps
               </h2>
             </div>
             <Link
               to="/shop"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#183D27] hover:underline dark:text-[var(--brand-primary)]"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#9C2220] hover:underline dark:text-[var(--brand-primary)]"
             >
               View All Soaps
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -597,11 +590,10 @@ export function HomePage() {
             </div>
 
             <div className="sm:col-span-6">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#214B32] dark:text-[var(--accent-earth)]">
-                <BotanicalSprig className="h-4 w-8" />
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#7E1B19] dark:text-[var(--accent-earth)]">
                 <span>Our Story</span>
               </div>
-              <h2 className="mt-1 font-serif text-3xl font-bold text-[#183D27] dark:text-[var(--text-primary)]">
+              <h2 className="mt-1 font-serif text-3xl font-bold text-[#9C2220] dark:text-[var(--text-primary)]">
                 Pure Care, Naturally
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">
@@ -612,7 +604,7 @@ export function HomePage() {
               <div className="mt-5 flex flex-wrap gap-3">
                 <Link
                   to="/about"
-                  className="inline-flex items-center gap-2 rounded-full bg-[#183D27] px-6 py-2.5 text-xs font-semibold text-[#FFFDF6] shadow-sm transition-all hover:bg-[#214B32] dark:bg-[var(--brand-primary)] dark:text-slate-950"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#9C2220] px-6 py-2.5 text-xs font-semibold text-[#FFFDF6] shadow-sm transition-all hover:bg-[#7E1B19] dark:bg-[var(--brand-primary)] dark:text-slate-950"
                 >
                   Know More
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -622,10 +614,8 @@ export function HomePage() {
           </div>
 
           <div className="relative overflow-hidden rounded-2xl border border-[#DDD6C3] bg-[#FFFDF6] p-7 text-center shadow-sm dark:border-[var(--border-subtle)] dark:bg-[var(--bg-surface)] lg:col-span-5">
-            <BotanicalCornerBranch className="absolute -right-2 -top-2 h-28 w-32 opacity-75 dark:opacity-55" />
-
-            <Quote className="mx-auto h-7 w-7 text-[#183D27]/75 dark:text-[var(--brand-primary)]" aria-hidden="true" />
-            <h3 className="mt-2 font-serif text-lg font-bold text-[#183D27] dark:text-[var(--text-primary)]">
+            <Quote className="mx-auto h-7 w-7 text-[#9C2220]/75 dark:text-[var(--brand-primary)]" aria-hidden="true" />
+            <h3 className="mt-2 font-serif text-lg font-bold text-[#9C2220] dark:text-[var(--text-primary)]">
               Customer Voices
             </h3>
 
@@ -639,7 +629,7 @@ export function HomePage() {
                 <blockquote className="mt-3 font-serif text-base italic leading-relaxed text-[var(--text-primary)]">
                   &ldquo;{verifiedReviews[reviewIdx].review.comment}&rdquo;
                 </blockquote>
-                <p className="mt-3 text-sm font-bold text-[#183D27] dark:text-[var(--brand-primary)]">
+                <p className="mt-3 text-sm font-bold text-[#9C2220] dark:text-[var(--brand-primary)]">
                   {verifiedReviews[reviewIdx].review.reviewer_name}
                 </p>
                 <p className="text-xs text-[var(--text-muted)]">
@@ -668,7 +658,7 @@ export function HomePage() {
                         <span
                           key={i}
                           className={`h-2 w-2 rounded-full ${
-                            i === reviewIdx ? 'bg-[#183D27]' : 'bg-[#DDD6C3]'
+                            i === reviewIdx ? 'bg-[#9C2220]' : 'bg-[#DDD6C3]'
                           }`}
                         />
                       ))}
@@ -690,13 +680,13 @@ export function HomePage() {
                   &ldquo;Only verified customer reviews submitted directly on our product pages appear
                   here—never fabricated testimonials.&rdquo;
                 </blockquote>
-                <p className="mt-3 text-sm font-bold text-[#183D27] dark:text-[var(--brand-primary)]">
+                <p className="mt-3 text-sm font-bold text-[#9C2220] dark:text-[var(--brand-primary)]">
                   Honest Customer Voices
                 </p>
                 <p className="text-xs text-[var(--text-muted)]">Karnatik Organics Transparency Policy</p>
                 <Link
                   to="/shop"
-                  className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#183D27] underline hover:text-[#214B32] dark:text-[var(--brand-primary)]"
+                  className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#9C2220] underline hover:text-[#7E1B19] dark:text-[var(--brand-primary)]"
                 >
                   Read or Write a Product Review
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -712,14 +702,9 @@ export function HomePage() {
 
       {/* FAQs Split Section */}
       <section className="relative mx-auto max-w-7xl overflow-hidden px-4 py-12 sm:px-6 lg:px-8">
-        <BotanicalCornerBranch
-          flip
-          className="absolute -bottom-4 -left-4 h-36 w-44 rotate-180 opacity-60 dark:opacity-50"
-        />
         <div className="relative grid items-center gap-8 lg:grid-cols-12">
           <div className="text-center lg:col-span-4 lg:text-left">
-            <BotanicalSprig className="mb-2 h-6 w-12 opacity-80" />
-            <p className="font-serif text-2xl italic leading-snug text-[#183D27] dark:text-[var(--brand-primary)] sm:text-3xl">
+            <p className="font-serif text-2xl italic leading-snug text-[#9C2220] dark:text-[var(--brand-primary)] sm:text-3xl">
               Natural Care
               <br />
               for a Healthier You
@@ -731,7 +716,7 @@ export function HomePage() {
               <div className="mt-4 flex justify-center lg:justify-start">
                 <a
                   href={`tel:${storeInfo.business_phone.replace(/[^+\d]/g, '')}`}
-                  className="inline-flex items-center gap-2 rounded-full border border-[#183D27]/25 bg-[#FFFDF6] px-4 py-2 text-xs font-semibold text-[#183D27] shadow-xs transition-colors hover:bg-[#183D27] hover:text-[#FFFDF6] dark:border-[var(--border-subtle)] dark:bg-[var(--bg-surface)] dark:text-[var(--brand-primary)]"
+                  className="inline-flex items-center gap-2 rounded-full border border-[#9C2220]/25 bg-[#FFFDF6] px-4 py-2 text-xs font-semibold text-[#9C2220] shadow-xs transition-colors hover:bg-[#9C2220] hover:text-[#FFFDF6] dark:border-[var(--border-subtle)] dark:bg-[var(--bg-surface)] dark:text-[var(--brand-primary)]"
                 >
                   <Phone className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Call Us · {storeInfo.business_phone}</span>
@@ -741,8 +726,7 @@ export function HomePage() {
           </div>
           <div className="lg:col-span-8">
             <div className="mb-5 flex items-center justify-center gap-2 lg:justify-start">
-              <BotanicalSprig className="h-5 w-10" />
-              <h2 className="font-serif text-3xl font-bold text-[#183D27] dark:text-[var(--text-primary)]">
+              <h2 className="font-serif text-3xl font-bold text-[#9C2220] dark:text-[var(--text-primary)]">
                 Frequently Asked Questions
               </h2>
             </div>
@@ -759,10 +743,10 @@ export function HomePage() {
         <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[#DDD6C3] bg-[#EAE5D2] px-4 py-5 dark:border-[var(--border-subtle)] dark:bg-[var(--bg-subtle)] sm:grid-cols-5 sm:divide-x sm:divide-[#CFC8AF] dark:sm:divide-[var(--border-subtle)]">
           {TRUST_HIGHLIGHTS.map(({ Icon, label }) => (
             <div key={label} className="flex items-center justify-center gap-2.5 px-2 py-1 text-left">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#5F7D4C]/50 bg-[#FFFDF6] text-[#183D27] dark:bg-[var(--bg-surface)] dark:text-[var(--brand-primary)]">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#8F2A28]/50 bg-[#FFFDF6] text-[#9C2220] dark:bg-[var(--bg-surface)] dark:text-[var(--brand-primary)]">
                 <Icon className="h-4 w-4" aria-hidden="true" />
               </span>
-              <span className="text-xs font-semibold leading-tight text-[#183D27] dark:text-[var(--text-primary)]">
+              <span className="text-xs font-semibold leading-tight text-[#9C2220] dark:text-[var(--text-primary)]">
                 {label}
               </span>
             </div>

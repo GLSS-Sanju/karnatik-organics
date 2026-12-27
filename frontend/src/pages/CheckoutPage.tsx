@@ -44,7 +44,7 @@ export function CheckoutPage() {
   const [postalCode, setPostalCode] = useState('');
   const [saveAddress, setSaveAddress] = useState(true);
 
-  const [paymentMethod, setPaymentMethod] = useState<'cod' | 'upi_manual'>('cod');
+  const [paymentMethod, setPaymentMethod] = useState<'cod' | 'upi_manual' | 'gateway'>('cod');
   const [upiRef, setUpiRef] = useState('');
   const [savedUpiVpa, setSavedUpiVpa] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
@@ -288,13 +288,45 @@ export function CheckoutPage() {
         headers: { 'X-Idempotency-Key': idemKey },
         body: JSON.stringify(payload),
       });
+      if (paymentMethod === 'gateway') {
+        const rzpOrder = await apiFetch<{
+          order_number: string;
+          razorpay_order_id: string;
+          mock_mode: boolean;
+        }>('/api/v1/payments/razorpay/create-order', {
+          method: 'POST',
+          body: JSON.stringify({ order_number: order.order_number }),
+        });
+        if (rzpOrder.mock_mode) {
+          const mockSig = await apiFetch<{
+            razorpay_order_id: string;
+            razorpay_payment_id: string;
+            razorpay_signature: string;
+          }>('/api/v1/payments/razorpay/mock-signature', {
+            method: 'POST',
+            body: JSON.stringify({ order_number: order.order_number }),
+          });
+          await apiFetch('/api/v1/payments/razorpay/verify', {
+            method: 'POST',
+            body: JSON.stringify({
+              order_number: order.order_number,
+              ...mockSig,
+            }),
+          });
+        }
+      }
       try {
         window.sessionStorage.removeItem('ko_checkout_idem_key');
       } catch {
         // ignore storage cleanup errors
       }
       await refreshCart();
-      showToast(`Order ${order.order_number} placed!`, 'success');
+      showToast(
+        paymentMethod === 'gateway'
+          ? `Order ${order.order_number} placed & payment verified!`
+          : `Order ${order.order_number} placed!`,
+        'success',
+      );
       navigate(`/order-confirmation/${order.order_number}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to place order.');
@@ -620,6 +652,26 @@ export function CheckoutPage() {
                     </div>
                   </label>
                 )}
+
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--border-subtle)] p-4 text-sm">
+                  <input
+                    type="radio"
+                    name="payment_method"
+                    checked={paymentMethod === 'gateway'}
+                    onChange={() => setPaymentMethod('gateway')}
+                    className="mt-1"
+                  />
+                  <div>
+                    <p className="font-semibold">
+                      Razorpay Online Payment (Cards / UPI / Netbanking)
+                    </p>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      Server-side HMAC-SHA256 verified checkout with duplicate-payment protection.
+                      {!storeInfo.payment_gateway_enabled &&
+                        ' Running in safe test/mock mode while live Razorpay keys are blank.'}
+                    </p>
+                  </div>
+                </label>
               </div>
 
               <div className="mt-4 space-y-2 text-xs text-[var(--text-muted)]">
@@ -709,7 +761,7 @@ export function CheckoutPage() {
                 )}
               </div>
               {appliedCoupon && (
-                <p className="mt-1.5 text-xs text-emerald-800">
+                <p className="mt-1.5 text-xs text-red-800">
                   <strong>{appliedCoupon.code}</strong> ({appliedCoupon.applied_percent}% off)
                   applied!
                   {appliedCoupon.slots_remaining !== null &&
@@ -729,7 +781,7 @@ export function CheckoutPage() {
                 <dd>{formatInr(appliedCoupon ? appliedCoupon.subtotal_inr : cart.subtotal_inr)}</dd>
               </div>
               {appliedCoupon && Number.parseFloat(appliedCoupon.discount_inr) > 0 && (
-                <div className="flex justify-between text-emerald-800">
+                <div className="flex justify-between text-red-800">
                   <dt>Coupon Discount ({appliedCoupon.applied_percent}%)</dt>
                   <dd>-{formatInr(appliedCoupon.discount_inr)}</dd>
                 </div>
@@ -746,6 +798,24 @@ export function CheckoutPage() {
                       )}
                 </dd>
               </div>
+              {cart.gst_enabled && Number.parseFloat(cart.total_gst_inr || '0') > 0 && (
+                <div className="space-y-1 rounded-lg bg-[var(--bg-subtle)] p-2.5 text-xs">
+                  <div className="flex justify-between">
+                    <dt className="text-[var(--text-muted)]">
+                      Taxable Value ({cart.gst_price_mode === 'exclusive' ? 'GST Extra' : 'Incl. GST'})
+                    </dt>
+                    <dd>{formatInr(cart.taxable_value_inr || '0.00')}</dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-[var(--text-muted)]">
+                      {Number.parseFloat(cart.igst_inr || '0') > 0
+                        ? 'Est. IGST'
+                        : 'Est. CGST + SGST'}
+                    </dt>
+                    <dd>{formatInr(cart.total_gst_inr || '0.00')}</dd>
+                  </div>
+                </div>
+              )}
               <div className="flex justify-between text-base font-bold">
                 <dt>Grand Total</dt>
                 <dd className="text-[var(--brand-primary)]">

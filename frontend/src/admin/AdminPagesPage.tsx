@@ -345,7 +345,7 @@ export function AdminPagesPage() {
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
                             p.status === 'published'
-                              ? 'bg-emerald-600 text-white'
+                              ? 'bg-red-700 text-white'
                               : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
                           }`}
                         >
@@ -391,7 +391,7 @@ export function AdminPagesPage() {
               <button type="button" onClick={() => setEditingPage(null)} className="btn-secondary px-3 py-1.5 text-xs">
                 ← All Pages
               </button>
-              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${editingPage.status === 'published' ? 'bg-emerald-600 text-white' : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'}`}>
+              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${editingPage.status === 'published' ? 'bg-red-700 text-white' : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'}`}>
                 {editingPage.status}
               </span>
             </div>

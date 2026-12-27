@@ -1,6 +1,7 @@
 """Export all SQLAlchemy ORM models for Alembic metadata discovery."""
 
 from app.models.festival import FestivalTheme
+from app.models.ingredient import IngredientEntry, StorySection
 from app.models.homepage import (
     HomeBanner,
     HomeVideo,
@@ -91,6 +92,8 @@ __all__ = [
     "HomeBanner",
     "TickerItem",
     "HomeVideo",
+    "IngredientEntry",
+    "StorySection",
     "FestivalTheme",
     "CustomPage",
     "SpinWheelConfig",

@@ -112,6 +112,8 @@ class ProductSummaryOut(BaseModel):
     discount_percent: Decimal = Decimal("0.00")
     effective_price_inr: Decimal
     cost_price_inr: Optional[Decimal] = None
+    gst_percent: Optional[Decimal] = None
+    hsn_code: Optional[str] = None
     weight_grams: int
     category_id: uuid.UUID
     category_name: str
@@ -149,6 +151,8 @@ class ProductCreateIn(BaseModel):
     price_inr: Decimal = Field(ge=Decimal("0.00"), le=Decimal("999999.99"))
     discount_percent: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"), le=Decimal("90.00"))
     cost_price_inr: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"), le=Decimal("999999.99"))
+    gst_percent: Optional[Decimal] = Field(default=None, ge=Decimal("0.00"), le=Decimal("28.00"))
+    hsn_code: Optional[str] = Field(default=None, max_length=20)
     weight_grams: int = Field(gt=0, le=50000)
     ingredients: str = Field(min_length=2, max_length=3000)
     benefits: str = Field(min_length=2, max_length=3000)
@@ -196,6 +200,8 @@ class ProductUpdateIn(BaseModel):
     price_inr: Optional[Decimal] = Field(default=None, ge=Decimal("0.00"), le=Decimal("999999.99"))
     discount_percent: Optional[Decimal] = Field(default=None, ge=Decimal("0.00"), le=Decimal("90.00"))
     cost_price_inr: Optional[Decimal] = Field(default=None, ge=Decimal("0.00"), le=Decimal("999999.99"))
+    gst_percent: Optional[Decimal] = Field(default=None, ge=Decimal("0.00"), le=Decimal("28.00"))
+    hsn_code: Optional[str] = Field(default=None, max_length=20)
     weight_grams: Optional[int] = Field(default=None, gt=0, le=50000)
     ingredients: Optional[str] = Field(default=None, min_length=2, max_length=3000)
     benefits: Optional[str] = Field(default=None, min_length=2, max_length=3000)

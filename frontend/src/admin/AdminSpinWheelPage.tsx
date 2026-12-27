@@ -7,7 +7,7 @@ import { useToast } from '../context/ToastContext';
 import type { AdminSpinWheelConfig, SpinPrizeType } from '../types';
 import { AdminLayout } from './AdminLayout';
 
-const PALETTE = ['#183D27', '#B45309', '#991B1B', '#15803D', '#1E3A8A', '#9D174D', '#6B7280', '#047857'];
+const PALETTE = ['#9C2220', '#B45309', '#991B1B', '#9C2220', '#1E3A8A', '#9D174D', '#6B7280', '#8A1E1C'];
 
 interface SliceDraft {
   label: string;

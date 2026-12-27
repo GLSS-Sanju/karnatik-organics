@@ -1,9 +1,35 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Award, ChevronRight, Compass, Heart, Sprout } from 'lucide-react';
+import { apiFetch } from '../api/client';
 import { SEOHead } from '../components/SEOHead';
 import { QualityBadgesStrip } from '../components/QualityBadgesStrip';
+import { useStoreInfo } from '../context/StoreContext';
+import type { StorySection } from '../types';
 
 export function AboutPage() {
+  const { storeInfo } = useStoreInfo();
+  const [extraSections, setExtraSections] = useState<StorySection[]>([]);
+
+  useEffect(() => {
+    apiFetch<StorySection[]>('/api/v1/public/story-sections')
+      .then((rows) => setExtraSections(Array.isArray(rows) ? rows : []))
+      .catch(() => setExtraSections([]));
+  }, []);
+  const storyHeading = storeInfo.our_story_heading?.trim() || 'Made slowly. Chosen thoughtfully.';
+  const storyParagraphs = storeInfo.our_story_body?.trim()
+    ? storeInfo.our_story_body.trim().split(/\n\s*\n/).filter(Boolean)
+    : [
+        'Every formula is created with a clear purpose—from gentle cleansing and oil balance to softness and everyday nourishment. We do not use premade soap bases. Instead, we work from the oils and ingredients themselves so each bar reflects the care behind it.',
+        'Our first collection features distinctive soaps including Coconut Radiance, Lemon Fresh, Lavender Meadow, Marine Green, and French Rose. Each one brings together a different blend of botanical ingredients for a simple, grounded cleansing ritual.',
+        'This is only the beginning. As Karnatik Organics grows, we will continue creating purposeful products made with transparency, care and respect for the skin.',
+      ];
+  const missionText =
+    storeInfo.our_story_mission?.trim() ||
+    'To craft thoughtful, small-batch handmade soaps and present clear ingredient, weight, and care details so customers know exactly what they bring into their daily routine.';
+  const visionText =
+    storeInfo.our_story_vision?.trim() ||
+    'To grow an enduring Karnataka skincare brand rooted in local craftsmanship, fair pricing, and transparent self-reliant operations without exaggerated claims.';
   return (
     <>
       <SEOHead
@@ -34,41 +60,42 @@ export function AboutPage() {
         </div>
 
         <section className="card-surface mt-10 p-6 sm:p-8">
-          <h2 className="text-2xl font-bold">Made slowly. Chosen thoughtfully.</h2>
+          <h2 className="text-2xl font-bold">{storyHeading}</h2>
           <div className="mt-4 space-y-4 text-sm leading-relaxed text-[var(--text-muted)] sm:text-base">
-            <p>
-              Every formula is created with a clear purpose—from gentle cleansing and oil balance to
-              softness and everyday nourishment. We do not use premade soap bases. Instead, we work
-              from the oils and ingredients themselves so each bar reflects the care behind it.
-            </p>
-            <p>
-              Our first collection features three distinctive soaps: Coconut Radiance, Lemon Fresh
-              and Lavender Meadow. Each one brings together a different blend of botanical
-              ingredients for a simple, grounded cleansing ritual.
-            </p>
-            <p>
-              This is only the beginning. As Karnatik Organics grows, we will continue creating
-              purposeful products made with transparency, care and respect for the skin.
-            </p>
+            {storyParagraphs.map((para, idx) => (
+              <p key={idx}>{para}</p>
+            ))}
           </div>
         </section>
 
         <div className="mt-10 grid gap-6 md:grid-cols-2">
           <div className="card-surface p-6">
             <h2 className="text-2xl font-bold">Our Mission</h2>
-            <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">
-              To craft thoughtful, small-batch handmade soaps and present clear ingredient, weight,
-              and care details so customers know exactly what they bring into their daily routine.
-            </p>
+            <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">{missionText}</p>
           </div>
           <div className="card-surface p-6">
             <h2 className="text-2xl font-bold">Our Vision</h2>
-            <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">
-              To grow an enduring Karnataka skincare brand rooted in local craftsmanship, fair
-              pricing, and transparent self-reliant operations without exaggerated claims.
-            </p>
+            <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">{visionText}</p>
           </div>
         </div>
+
+        {extraSections.length > 0 && (
+          <section className="mt-10 space-y-6" aria-label="More from Our Story">
+            {extraSections.map((sec) => (
+              <article key={sec.id} className="card-surface p-6 sm:p-8">
+                {sec.tag && (
+                  <p className="text-xs font-bold uppercase tracking-widest text-[var(--accent-earth)]">
+                    {sec.tag}
+                  </p>
+                )}
+                <h2 className="mt-1 text-2xl font-bold">{sec.title}</h2>
+                <div className="mt-3 whitespace-pre-line text-sm leading-relaxed text-[var(--text-muted)] sm:text-base">
+                  {sec.body}
+                </div>
+              </article>
+            ))}
+          </section>
+        )}
 
         <section className="mt-12">
           <h2 className="text-2xl font-bold">Handmade Soap Production Philosophy</h2>

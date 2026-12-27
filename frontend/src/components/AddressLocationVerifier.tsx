@@ -40,7 +40,7 @@ interface AddressLocationVerifierProps {
 function MatchBadge({ label, value }: { label: string; value: boolean | null | undefined }) {
   if (value === true) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200">
+      <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-semibold text-red-900 dark:bg-red-950/60 dark:text-red-200">
         <CheckCircle2 className="h-3 w-3" />
         {label}: Match
       </span>
@@ -245,7 +245,7 @@ export function AddressLocationVerifier({
           </p>
         </div>
         {result?.serviceable && confirmed && canConfirm ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200">
+          <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-900 dark:bg-red-950/60 dark:text-red-200">
             <ShieldCheck className="h-3.5 w-3.5" />
             Both Locations Confirmed
           </span>
@@ -311,7 +311,7 @@ export function AddressLocationVerifier({
               isMismatch
                 ? 'border-red-200 bg-red-50 text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200'
                 : isMatched
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200'
+                  ? 'border-red-200 bg-red-50 text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200'
                   : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200'
             }`}
           >
@@ -399,7 +399,7 @@ export function AddressLocationVerifier({
           <label
             className={`flex items-start gap-2.5 rounded-xl border p-3 text-xs ${
               canConfirm
-                ? 'cursor-pointer border-emerald-300 bg-emerald-50/70 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-100'
+                ? 'cursor-pointer border-red-300 bg-red-50/70 text-red-950 dark:border-red-800 dark:bg-red-950/30 dark:text-red-100'
                 : 'cursor-not-allowed border-red-200 bg-red-50/60 text-red-900 opacity-80 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200'
             }`}
           >
@@ -408,7 +408,7 @@ export function AddressLocationVerifier({
               checked={confirmed}
               disabled={!canConfirm}
               onChange={(e) => handleToggleConfirm(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-[#183D27]"
+              className="mt-0.5 h-4 w-4 accent-[#9C2220]"
             />
             <span>
               {canConfirm

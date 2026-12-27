@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.api.deps import get_current_customer, require_csrf
 from app.api.v1.products import _to_product_summary
 from app.core.database import get_db, utcnow
+from app.core.security import hash_lookup_key
 from app.models.operations import CustomerNotification
 from app.models.order import Address, CustomerPaymentPreference, Order, OrderItem
 from app.models.product import Product, WishlistItem
@@ -40,6 +41,7 @@ def get_profile(
         id=customer.id,
         email=customer.email,
         full_name=profile.full_name,
+        username=profile.username,
         mobile_number=profile.mobile_number,
         is_active=customer.is_active,
         created_at=customer.created_at,
@@ -52,10 +54,29 @@ def update_profile(
     customer: User = Depends(get_current_customer),
     db: Session = Depends(get_db),
 ) -> CustomerMeOut:
-    """Update permitted customer profile fields (name and mobile)."""
+    """Update permitted customer profile fields (name, username, and mobile)."""
     profile = db.execute(
         select(CustomerProfile).where(CustomerProfile.user_id == customer.id)
     ).scalar_one()
+    if payload.username is not None:
+        if payload.username == "":
+            profile.username = None
+            profile.username_hash = None
+        else:
+            uhash = hash_lookup_key(payload.username, purpose="customer_username")
+            existing = db.execute(
+                select(CustomerProfile.id).where(
+                    CustomerProfile.username_hash == uhash,
+                    CustomerProfile.id != profile.id,
+                )
+            ).first()
+            if existing:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="That username is already taken. Please choose another.",
+                )
+            profile.username = payload.username
+            profile.username_hash = uhash
     profile.full_name = payload.full_name
     profile.mobile_number = payload.mobile_number
     profile.updated_at = utcnow()
@@ -66,6 +87,7 @@ def update_profile(
         id=customer.id,
         email=customer.email,
         full_name=profile.full_name,
+        username=profile.username,
         mobile_number=profile.mobile_number,
         is_active=customer.is_active,
         created_at=customer.created_at,

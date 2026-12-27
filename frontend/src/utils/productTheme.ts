@@ -1,4 +1,4 @@
-import type { BotanicalVariant } from '../components/BotanicalOrnaments';
+export type BotanicalVariant = 'coconut' | 'lavender' | 'marine' | 'rose' | 'lemon' | 'default';
 
 export interface ProductPastelTheme {
   variant: BotanicalVariant;
@@ -36,10 +36,10 @@ const PRODUCT_THEMES: Array<{ key: string; theme: ProductPastelTheme }> = [
     key: 'marine',
     theme: {
       variant: 'marine',
-      stageBg: 'bg-[#DFEDE2] dark:bg-[#1D2E22]',
-      cardBorder: 'border-[#C5DEC9] dark:border-[#2F4A36]',
-      pillBg: 'bg-[#D3E7D7] dark:bg-[#27402D]',
-      pillText: 'text-[#1E4D2B] dark:text-[#B5DFBE]',
+      stageBg: 'bg-[#F8E6E6] dark:bg-[#2E1919]',
+      cardBorder: 'border-[#F0D0CF] dark:border-[#4D2625]',
+      pillBg: 'bg-[#F5DCDC] dark:bg-[#422120]',
+      pillText: 'text-[#7E1B19] dark:text-[#EBC4C3]',
       skinFocus: 'Oily & Combo',
     },
   },

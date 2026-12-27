@@ -71,10 +71,10 @@ const EMPTY_FORM: FormState = {
   ends_at: '',
   is_active: false,
   priority: 10,
-  primary_color: '#183D27',
+  primary_color: '#9C2220',
   accent_color: '#C6A65B',
   surface_tint: '#F8F5EB',
-  banner_bg_color: '#183D27',
+  banner_bg_color: '#9C2220',
   banner_text_color: '#FFFDF6',
   effect_type: 'petals',
   effect_intensity: 'medium',
@@ -271,7 +271,7 @@ export function AdminFestivalsPage() {
       </div>
 
       {liveFestival && (
-        <div className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50/80 px-4 py-3 text-xs text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100">
+        <div className="mt-4 rounded-xl border border-red-300 bg-red-50/80 px-4 py-3 text-xs text-red-950 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100">
           <strong>Live on storefront right now:</strong> {liveFestival.name} ({liveFestival.effect_type.replace('_', ' ')})
         </div>
       )}
@@ -386,7 +386,7 @@ export function AdminFestivalsPage() {
                       onClick={() => void handleToggle(fest)}
                       className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
                         fest.is_live_now
-                          ? 'bg-emerald-600 text-white'
+                          ? 'bg-red-700 text-white'
                           : fest.is_active
                             ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'
                             : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
@@ -473,7 +473,7 @@ export function AdminFestivalsPage() {
                 </div>
                 {form.offer_label && (
                   <span
-                    style={{ backgroundColor: form.accent_color, color: '#111914' }}
+                    style={{ backgroundColor: form.accent_color, color: '#191111' }}
                     className="shrink-0 rounded-full px-3 py-1 text-[10px] font-bold"
                   >
                     {form.offer_label}

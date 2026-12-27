@@ -47,6 +47,10 @@ def _to_product_summary(product: Product, *, include_cost: bool = False) -> Prod
         discount_percent=Decimal(product.discount_percent or 0),
         effective_price_inr=product.effective_price_inr,
         cost_price_inr=Decimal(product.cost_price_inr or 0) if include_cost else None,
+        gst_percent=(
+            Decimal(product.gst_percent) if getattr(product, "gst_percent", None) is not None else None
+        ),
+        hsn_code=getattr(product, "hsn_code", None),
         weight_grams=product.weight_grams,
         category_id=product.category_id,
         category_name=product.category.name if product.category else "Uncategorized",

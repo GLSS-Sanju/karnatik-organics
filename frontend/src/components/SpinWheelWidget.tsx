@@ -166,7 +166,8 @@ export function SpinWheelWidget() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Open Lucky Spin Wheel"
-        className="no-print fixed bottom-20 left-5 z-40 inline-flex items-center gap-2 rounded-full bg-[#C6A65B] px-4 py-2.5 text-xs font-bold text-[#183D27] shadow-lg ring-2 ring-[#FFFDF6] transition-transform hover:-translate-y-0.5"
+        style={{ bottom: 'calc(5rem + env(safe-area-inset-bottom, 0px))' }}
+        className="ko-float-bottom no-print fixed left-5 z-40 inline-flex items-center gap-2 rounded-full bg-[#C6A65B] px-4 py-2.5 text-xs font-bold text-[#9C2220] shadow-lg ring-2 ring-[#FFFDF6] transition-transform hover:-translate-y-0.5"
       >
         <Gift className="h-4 w-4" aria-hidden="true" />
         <span>Spin &amp; Win</span>
@@ -179,7 +180,7 @@ export function SpinWheelWidget() {
           aria-label={wheel.title}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
         >
-          <div className="card-surface relative max-h-[92vh] w-full max-w-md overflow-y-auto p-6 text-center">
+          <div className="card-surface relative max-h-[92dvh] w-full max-w-md overflow-y-auto p-6 text-center">
             <button
               type="button"
               onClick={() => setOpen(false)}

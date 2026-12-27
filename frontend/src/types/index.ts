@@ -1,5 +1,23 @@
 export interface PublicStoreInfo {
   business_name: string;
+  tagline?: string;
+  logo_url?: string | null;
+  previous_logo_url?: string | null;
+  favicon_url?: string | null;
+  og_image_url?: string | null;
+  brand_primary_hex?: string;
+  brand_hover_hex?: string;
+  branding_version?: number;
+  gst_enabled?: boolean;
+  gstin?: string;
+  business_state?: string;
+  default_gst_percent?: string;
+  gst_price_mode?: 'inclusive' | 'exclusive' | string;
+  invoice_prefix?: string;
+  our_story_heading?: string | null;
+  our_story_body?: string | null;
+  our_story_mission?: string | null;
+  our_story_vision?: string | null;
   business_email: string;
   business_phone: string;
   whatsapp_number: string;
@@ -83,6 +101,8 @@ export interface ProductSummary {
   discount_percent?: string;
   effective_price_inr?: string;
   cost_price_inr?: string | null;
+  gst_percent?: string | null;
+  hsn_code?: string | null;
   weight_grams: number;
   category_id: string;
   category_name: string;
@@ -114,6 +134,7 @@ export interface CustomerUser {
   id: string;
   email: string;
   full_name: string;
+  username?: string | null;
   mobile_number: string;
   is_active: boolean;
   created_at: string;
@@ -167,6 +188,13 @@ export interface Cart {
   shipping_charge_inr: string;
   free_shipping_threshold_inr: string;
   total_inr: string;
+  gst_enabled?: boolean;
+  gst_price_mode?: string;
+  taxable_value_inr?: string;
+  cgst_inr?: string;
+  sgst_inr?: string;
+  igst_inr?: string;
+  total_gst_inr?: string;
   active_hold_expires_at?: string | null;
 }
 
@@ -179,6 +207,13 @@ export interface OrderItem {
   unit_price_inr: string;
   quantity: number;
   line_total_inr: string;
+  hsn_code_snapshot?: string | null;
+  gst_percent_snapshot?: string;
+  taxable_value_inr?: string;
+  gst_amount_inr?: string;
+  cgst_inr?: string;
+  sgst_inr?: string;
+  igst_inr?: string;
 }
 
 export interface PaymentRecord {
@@ -211,6 +246,25 @@ export interface OrderSummary {
   coupon_discount_percent?: string | null;
   shipping_charge_inr: string;
   total_inr: string;
+  invoice_number?: string | null;
+  gst_enabled_snapshot?: boolean;
+  gstin_snapshot?: string;
+  gst_price_mode_snapshot?: string;
+  gst_place_of_supply?: string;
+  taxable_value_inr?: string;
+  cgst_inr?: string;
+  sgst_inr?: string;
+  igst_inr?: string;
+  total_gst_inr?: string;
+  razorpay_order_id?: string | null;
+  razorpay_payment_id?: string | null;
+  razorpay_refund_id?: string | null;
+  shiprocket_order_id?: string | null;
+  shiprocket_shipment_id?: string | null;
+  shiprocket_awb_code?: string | null;
+  shiprocket_courier_name?: string | null;
+  shiprocket_tracking_status?: string | null;
+  shiprocket_tracking_url?: string | null;
   status: string;
   tracking_stage?: string | null;
   tracking_location?: string | null;
@@ -471,8 +525,40 @@ export interface AdminAccountItem {
   role: string;
   is_active: boolean;
   totp_enabled: boolean;
+  custom_permissions?: string[] | null;
+  effective_permissions?: string[];
   last_login_at: string | null;
   created_at: string;
+}
+
+export interface IngredientEntry {
+  id: string;
+  title: string;
+  subtitle: string | null;
+  description: string;
+  benefits: string | null;
+  product_id: string | null;
+  display_order: number;
+  is_active: boolean;
+}
+
+export interface ProductIngredientItem {
+  id: string;
+  name: string;
+  slug: string;
+  weight_grams: number;
+  ingredients: string;
+  benefits: string;
+  is_placeholder_data: boolean;
+}
+
+export interface StorySection {
+  id: string;
+  title: string;
+  tag: string | null;
+  body: string;
+  display_order: number;
+  is_active: boolean;
 }
 
 export interface WishlistItem {

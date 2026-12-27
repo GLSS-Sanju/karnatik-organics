@@ -242,11 +242,18 @@ def admin_create_coupon(
     db: Session = Depends(get_db),
 ) -> CouponOut:
     """Create a limited-member, single-use festival or lucky 10-15% discount coupon."""
-    if payload.lucky_max_percent < payload.lucky_min_percent:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Lucky max discount percentage cannot be less than min percentage.",
-        )
+    if payload.discount_mode == "lucky_range":
+        if payload.lucky_max_percent < payload.lucky_min_percent:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Lucky max discount percentage cannot be less than min percentage.",
+            )
+        lucky_min_val = payload.lucky_min_percent.quantize(Decimal("0.01"))
+        lucky_max_val = payload.lucky_max_percent.quantize(Decimal("0.01"))
+    else:
+        fixed_val = payload.discount_percent.quantize(Decimal("0.01"))
+        lucky_min_val = fixed_val
+        lucky_max_val = fixed_val
     exists = db.execute(select(Coupon.id).where(Coupon.code == payload.code)).first()
     if exists:
         raise HTTPException(
@@ -259,8 +266,8 @@ def admin_create_coupon(
         description=payload.description,
         discount_mode=payload.discount_mode,
         discount_percent=payload.discount_percent.quantize(Decimal("0.01")),
-        lucky_min_percent=payload.lucky_min_percent.quantize(Decimal("0.01")),
-        lucky_max_percent=payload.lucky_max_percent.quantize(Decimal("0.01")),
+        lucky_min_percent=lucky_min_val,
+        lucky_max_percent=lucky_max_val,
         min_order_inr=payload.min_order_inr.quantize(Decimal("0.01")),
         max_redemptions=payload.max_redemptions,
         single_use_per_user=payload.single_use_per_user,

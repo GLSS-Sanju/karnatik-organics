@@ -25,6 +25,9 @@ const AdminBannersPage = lazy(() =>
 const AdminCouponsPage = lazy(() =>
   import('./admin/AdminCouponsPage').then((m) => ({ default: m.AdminCouponsPage })),
 );
+const AdminContentPage = lazy(() =>
+  import('./admin/AdminContentPage').then((m) => ({ default: m.AdminContentPage })),
+);
 const AdminCustomersPage = lazy(() =>
   import('./admin/AdminCustomersPage').then((m) => ({ default: m.AdminCustomersPage })),
 );
@@ -36,9 +39,6 @@ const AdminFestivalsPage = lazy(() =>
 );
 const AdminInventoryPage = lazy(() =>
   import('./admin/AdminInventoryPage').then((m) => ({ default: m.AdminInventoryPage })),
-);
-const AdminLoginPage = lazy(() =>
-  import('./admin/AdminLoginPage').then((m) => ({ default: m.AdminLoginPage })),
 );
 const AdminOrdersPage = lazy(() =>
   import('./admin/AdminOrdersPage').then((m) => ({ default: m.AdminOrdersPage })),
@@ -134,12 +134,13 @@ export function AppRoutes() {
   return (
     <Suspense fallback={<RouteLoadingFallback />}>
       <Routes>
-        {/* Completely Separate Administrator Console Routes */}
-        <Route path="/admin/login" element={<AdminLoginPage />} />
+        {/* Unified Login: redirect legacy /admin/login to the single storefront login */}
+        <Route path="/admin/login" element={<Navigate to="/login" replace />} />
         <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
         <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
         <Route path="/admin/customers" element={<AdminCustomersPage />} />
         <Route path="/admin/products" element={<AdminProductsPage />} />
+        <Route path="/admin/content" element={<AdminContentPage />} />
         <Route path="/admin/banners" element={<AdminBannersPage />} />
         <Route path="/admin/ticker" element={<AdminTickerPage />} />
         <Route path="/admin/videos" element={<AdminVideosPage />} />

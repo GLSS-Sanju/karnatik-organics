@@ -47,7 +47,7 @@ def _validate_hex(value: Optional[str]) -> Optional[str]:
         return None
     cleaned = value.strip()
     if not HEX_COLOR_RE.match(cleaned):
-        raise ValueError("Colour must be a 6-digit hex code like #183D27.")
+        raise ValueError("Colour must be a 6-digit hex code like #9C2220.")
     return cleaned.upper()
 
 
@@ -107,10 +107,10 @@ class FestivalThemeCreateIn(BaseModel):
     ends_at: Optional[datetime] = None
     is_active: bool = False
     priority: int = Field(default=10, ge=0, le=100)
-    primary_color: str = "#183D27"
+    primary_color: str = "#9C2220"
     accent_color: str = "#C6A65B"
     surface_tint: str = "#F8F5EB"
-    banner_bg_color: str = "#183D27"
+    banner_bg_color: str = "#9C2220"
     banner_text_color: str = "#FFFDF6"
     effect_type: EffectType = "none"
     effect_intensity: EffectIntensity = "medium"
@@ -146,7 +146,7 @@ class FestivalThemeCreateIn(BaseModel):
     )
     @classmethod
     def check_hex(cls, v: str) -> str:
-        return _validate_hex(v) or "#183D27"
+        return _validate_hex(v) or "#9C2220"
 
     @field_validator("slug")
     @classmethod

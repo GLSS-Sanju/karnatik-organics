@@ -48,6 +48,13 @@ class CartOut(BaseModel):
     shipping_charge_inr: Decimal
     free_shipping_threshold_inr: Decimal
     total_inr: Decimal
+    gst_enabled: bool = False
+    gst_price_mode: str = "inclusive"
+    taxable_value_inr: Decimal = Decimal("0.00")
+    cgst_inr: Decimal = Decimal("0.00")
+    sgst_inr: Decimal = Decimal("0.00")
+    igst_inr: Decimal = Decimal("0.00")
+    total_gst_inr: Decimal = Decimal("0.00")
     active_hold_expires_at: Optional[datetime] = None
 
 
@@ -78,6 +85,13 @@ class OrderItemOut(BaseModel):
     unit_price_inr: Decimal
     quantity: int
     line_total_inr: Decimal
+    hsn_code_snapshot: Optional[str] = None
+    gst_percent_snapshot: Decimal = Decimal("0.00")
+    taxable_value_inr: Decimal = Decimal("0.00")
+    gst_amount_inr: Decimal = Decimal("0.00")
+    cgst_inr: Decimal = Decimal("0.00")
+    sgst_inr: Decimal = Decimal("0.00")
+    igst_inr: Decimal = Decimal("0.00")
 
 
 class PaymentOut(BaseModel):
@@ -110,6 +124,25 @@ class OrderSummaryOut(BaseModel):
     coupon_discount_percent: Optional[Decimal] = None
     shipping_charge_inr: Decimal
     total_inr: Decimal
+    invoice_number: Optional[str] = None
+    gst_enabled_snapshot: bool = False
+    gstin_snapshot: str = ""
+    gst_price_mode_snapshot: str = "inclusive"
+    gst_place_of_supply: str = ""
+    taxable_value_inr: Decimal = Decimal("0.00")
+    cgst_inr: Decimal = Decimal("0.00")
+    sgst_inr: Decimal = Decimal("0.00")
+    igst_inr: Decimal = Decimal("0.00")
+    total_gst_inr: Decimal = Decimal("0.00")
+    razorpay_order_id: Optional[str] = None
+    razorpay_payment_id: Optional[str] = None
+    razorpay_refund_id: Optional[str] = None
+    shiprocket_order_id: Optional[str] = None
+    shiprocket_shipment_id: Optional[str] = None
+    shiprocket_awb_code: Optional[str] = None
+    shiprocket_courier_name: Optional[str] = None
+    shiprocket_tracking_status: Optional[str] = None
+    shiprocket_tracking_url: Optional[str] = None
     status: str
     tracking_stage: Optional[str] = None
     tracking_location: Optional[str] = None

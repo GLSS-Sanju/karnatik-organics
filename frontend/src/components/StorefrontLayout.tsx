@@ -18,7 +18,7 @@ import {
 import { apiFetch } from '../api/client';
 import { useCustomerAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import { useStoreInfo } from '../context/StoreContext';
+import { useStoreInfo, withBrandingVersion } from '../context/StoreContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { CookieConsentBanner } from './CookieConsentBanner';
@@ -134,11 +134,11 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
 
       <FestivalThemeLayer />
 
-      <div className="bg-[#183D27] px-4 py-2 text-xs font-medium tracking-wide text-[#F8F5EB]">
+      <div className="bg-[#9C2220] px-4 py-2 text-xs font-medium tracking-wide text-[#F8F5EB]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-4 gap-y-1 sm:justify-between sm:px-2 lg:px-4">
           <div className="flex flex-wrap items-center justify-center gap-2">
             {storeInfo.promo_offer_live && Number(storeInfo.promo_offer_percent || 0) > 0 && (
-              <span className="rounded-full bg-[#C6A65B] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#183D27]">
+              <span className="rounded-full bg-[#C6A65B] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#9C2220]">
                 {Number(storeInfo.promo_offer_percent)}% OFF
               </span>
             )}
@@ -157,7 +157,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
               <span aria-hidden="true" className="text-[#C6A65B]">→</span>
             </Link>
             {countdownLabel && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#214B32] px-2 py-0.5 text-[10px] font-semibold text-[#F8F5EB]/90">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#7E1B19] px-2 py-0.5 text-[10px] font-semibold text-[#F8F5EB]/90">
                 <Clock className="h-3 w-3 text-[#C6A65B]" aria-hidden="true" />
                 {countdownLabel}
               </span>
@@ -167,7 +167,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
             <a
               href={`tel:${(storeInfo.business_phone || '').replace(/[^+\d]/g, '')}`}
               aria-label={`Call Karnatik Organics on ${storeInfo.business_phone}`}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#214B32] px-3 py-0.5 text-[11px] font-semibold text-[#F8F5EB] ring-1 ring-[#C6A65B]/45 transition-colors hover:bg-[#2a5c3e] hover:text-[#FFFDF6]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#7E1B19] px-3 py-0.5 text-[11px] font-semibold text-[#F8F5EB] ring-1 ring-[#C6A65B]/45 transition-colors hover:bg-[#6B1715] hover:text-[#FFFDF6]"
             >
               <Phone className="h-3 w-3 text-[#C6A65B]" aria-hidden="true" />
               <span>Call Us: {storeInfo.business_phone}</span>
@@ -185,22 +185,32 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
             title={`${storeInfo.business_name} — Feel the real. Be the real.`}
             className="flex min-w-0 items-center gap-2 font-serif text-base font-bold sm:shrink-0 sm:gap-2.5 sm:text-xl"
           >
-            <picture className="h-9 w-9 shrink-0 sm:h-10 sm:w-10">
-              <source srcSet="/images/brand/logo.webp" type="image/webp" />
+            {storeInfo.logo_url ? (
               <img
-                src="/images/brand/logo.png"
+                src={withBrandingVersion(storeInfo.logo_url, storeInfo.branding_version)}
                 alt={`${storeInfo.business_name} logo`}
                 width={40}
                 height={40}
-                className="h-9 w-9 rounded-full object-contain shadow-sm ring-1 ring-[#C6A65B]/45 sm:h-10 sm:w-10"
+                className="h-9 w-9 shrink-0 rounded-full object-contain shadow-sm ring-1 ring-[#C6A65B]/45 sm:h-10 sm:w-10"
               />
-            </picture>
+            ) : (
+              <picture className="h-9 w-9 shrink-0 sm:h-10 sm:w-10">
+                <source srcSet="/images/brand/logo.webp" type="image/webp" />
+                <img
+                  src="/images/brand/logo.png"
+                  alt={`${storeInfo.business_name} logo`}
+                  width={40}
+                  height={40}
+                  className="h-9 w-9 rounded-full object-contain shadow-sm ring-1 ring-[#C6A65B]/45 sm:h-10 sm:w-10"
+                />
+              </picture>
+            )}
             <span className="flex min-w-0 flex-col leading-tight">
-              <span className="truncate tracking-tight text-[#183D27] dark:text-[var(--text-primary)]">
+              <span className="truncate tracking-tight text-[#9C2220] dark:text-[var(--text-primary)]">
                 {storeInfo.business_name}
               </span>
               <span className="truncate font-sans text-[10px] font-medium text-[var(--text-muted)] sm:text-[11px]">
-                Feel the real. Be the real.
+                {storeInfo.tagline || 'Feel the real. Be the real.'}
               </span>
             </span>
           </Link>
@@ -217,8 +227,8 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
                 className={({ isActive }) =>
                   `whitespace-nowrap text-sm font-medium transition-colors ${
                     isActive
-                      ? 'font-semibold text-[#183D27] underline decoration-[#C6A65B] decoration-2 underline-offset-8 dark:text-[var(--brand-primary)]'
-                      : 'text-[var(--text-muted)] hover:text-[#183D27] dark:hover:text-[var(--text-primary)]'
+                      ? 'font-semibold text-[#9C2220] underline decoration-[#C6A65B] decoration-2 underline-offset-8 dark:text-[var(--brand-primary)]'
+                      : 'text-[var(--text-muted)] hover:text-[#9C2220] dark:hover:text-[var(--text-primary)]'
                   }`
                 }
               >
@@ -238,7 +248,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search soaps..."
-                className="w-36 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-primary)] py-1.5 pl-3.5 pr-8 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-all focus:w-44 focus:border-[#183D27] focus:outline-none xl:w-44"
+                className="w-36 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-primary)] py-1.5 pl-3.5 pr-8 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-all focus:w-44 focus:border-[#9C2220] focus:outline-none xl:w-44"
               />
               <button
                 type="submit"
@@ -264,7 +274,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
               className="relative rounded-full border border-[var(--border-subtle)] p-1.5 text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] sm:p-2"
             >
               <ShoppingBag className="h-4 w-4" />
-              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#183D27] px-1 text-[10px] font-bold text-[#FFFDF6] ring-2 ring-[var(--bg-surface)] dark:bg-[var(--brand-primary)] dark:text-slate-950">
+              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#9C2220] px-1 text-[10px] font-bold text-[#FFFDF6] ring-2 ring-[var(--bg-surface)] dark:bg-[var(--brand-primary)] dark:text-slate-950">
                 {cart.item_count}
               </span>
             </Link>
@@ -296,13 +306,13 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
                 </Link>
                 <Link
                   to="/register"
-                  className="hidden rounded-full border border-[#183D27]/20 bg-[var(--bg-subtle)] px-3 py-1.5 text-xs font-semibold text-[#183D27] transition-colors hover:bg-[#e1dbc9] xl:inline-flex dark:text-[var(--text-primary)]"
+                  className="hidden rounded-full border border-[#9C2220]/20 bg-[var(--bg-subtle)] px-3 py-1.5 text-xs font-semibold text-[#9C2220] transition-colors hover:bg-[#e1dbc9] xl:inline-flex dark:text-[var(--text-primary)]"
                 >
                   Register
                 </Link>
                 <Link
                   to="/shop"
-                  className="hidden items-center rounded-full bg-[#183D27] px-4 py-1.5 text-xs font-semibold text-[#FFFDF6] shadow-sm ring-1 ring-[#C6A65B]/40 transition-all hover:bg-[#214B32] lg:inline-flex dark:bg-[var(--brand-primary)] dark:text-slate-950"
+                  className="hidden items-center rounded-full bg-[#9C2220] px-4 py-1.5 text-xs font-semibold text-[#FFFDF6] shadow-sm ring-1 ring-[#C6A65B]/40 transition-all hover:bg-[#7E1B19] lg:inline-flex dark:bg-[var(--brand-primary)] dark:text-slate-950"
                 >
                   Shop Now
                 </Link>
@@ -329,7 +339,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search soaps..."
-                className="input-field py-2 pl-9 text-sm"
+                className="input-field py-2 pl-9"
               />
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--text-muted)]" />
             </form>
@@ -351,7 +361,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
                 <a
                   href={`tel:${(storeInfo.business_phone || '').replace(/[^+\d]/g, '')}`}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="mt-1 inline-flex items-center justify-center gap-2 rounded-full bg-[#183D27] px-4 py-2 text-sm font-semibold text-[#FFFDF6] transition-colors hover:bg-[#214B32]"
+                  className="mt-1 inline-flex items-center justify-center gap-2 rounded-full bg-[#9C2220] px-4 py-2 text-sm font-semibold text-[#FFFDF6] transition-colors hover:bg-[#7E1B19]"
                 >
                   <Phone className="h-4 w-4 text-[#C6A65B]" aria-hidden="true" />
                   <span>Call Us · {storeInfo.business_phone}</span>
@@ -405,24 +415,34 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
         {children}
       </main>
 
-      <footer className="mt-16 bg-[#183D27] text-[#F8F5EB] dark:bg-[#102317]">
+      <footer className="mt-16 bg-[#9C2220] text-[#F8F5EB] dark:bg-[#591211]">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-14 sm:px-6 md:grid-cols-2 lg:grid-cols-4 lg:px-8">
           <div>
             <div className="flex items-center gap-2.5 font-serif text-lg font-bold text-[#FFFDF6]">
-              <picture className="h-11 w-11 shrink-0">
-                <source srcSet="/images/brand/logo.webp" type="image/webp" />
+              {storeInfo.logo_url ? (
                 <img
-                  src="/images/brand/logo.png"
+                  src={withBrandingVersion(storeInfo.logo_url, storeInfo.branding_version)}
                   alt={`${storeInfo.business_name} logo`}
                   width={44}
                   height={44}
-                  className="h-11 w-11 rounded-full object-contain shadow-sm ring-1 ring-[#C6A65B]/45"
+                  className="h-11 w-11 shrink-0 rounded-full object-contain shadow-sm ring-1 ring-[#C6A65B]/45"
                 />
-              </picture>
+              ) : (
+                <picture className="h-11 w-11 shrink-0">
+                  <source srcSet="/images/brand/logo.webp" type="image/webp" />
+                  <img
+                    src="/images/brand/logo.png"
+                    alt={`${storeInfo.business_name} logo`}
+                    width={44}
+                    height={44}
+                    className="h-11 w-11 rounded-full object-contain shadow-sm ring-1 ring-[#C6A65B]/45"
+                  />
+                </picture>
+              )}
               <span>{storeInfo.business_name}</span>
             </div>
-            <p className="mt-2.5 text-xs font-medium tracking-wide text-[#A8B99A]">
-              Feel the real. Be the real.
+            <p className="mt-2.5 text-xs font-medium tracking-wide text-[#E2B9B8]">
+              {storeInfo.tagline || 'Feel the real. Be the real.'}
             </p>
             <p className="mt-3 text-sm leading-relaxed text-[#E4DFCE]">
               Handmade soaps, rooted in nature — crafted in small batches in Karnataka, India.
@@ -432,7 +452,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
                 <a
                   href={`tel:${(storeInfo.business_phone || '').replace(/[^\d+]/g, '')}`}
                   aria-label="Call Karnatik Organics"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#214B32] text-[#F8F5EB] ring-1 ring-white/15 transition-colors hover:bg-[#C6A65B] hover:text-[#183D27]"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#7E1B19] text-[#F8F5EB] ring-1 ring-white/15 transition-colors hover:bg-[#C6A65B] hover:text-[#9C2220]"
                 >
                   <Phone className="h-4 w-4" />
                 </a>
@@ -443,7 +463,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Chat on WhatsApp"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#214B32] text-[#F8F5EB] ring-1 ring-white/15 transition-colors hover:bg-[#C6A65B] hover:text-[#183D27]"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#7E1B19] text-[#F8F5EB] ring-1 ring-white/15 transition-colors hover:bg-[#C6A65B] hover:text-[#9C2220]"
                 >
                   <MessageCircle className="h-4 w-4" />
                 </a>
@@ -452,7 +472,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
                 <a
                   href={`mailto:${storeInfo.business_email}`}
                   aria-label="Email Karnatik Organics"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#214B32] text-[#F8F5EB] ring-1 ring-white/15 transition-colors hover:bg-[#C6A65B] hover:text-[#183D27]"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#7E1B19] text-[#F8F5EB] ring-1 ring-white/15 transition-colors hover:bg-[#C6A65B] hover:text-[#9C2220]"
                 >
                   <Mail className="h-4 w-4" />
                 </a>
@@ -559,7 +579,7 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
               )}
               {storeInfo.business_phone && <p>Phone: {storeInfo.business_phone}</p>}
               {!storeInfo.business_email && !storeInfo.business_phone && (
-                <p className="text-xs italic text-[#A8B99A]">
+                <p className="text-xs italic text-[#E2B9B8]">
                   Configure verified email &amp; phone in Admin Settings.
                 </p>
               )}
@@ -578,12 +598,12 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
                     value={newsletterEmail}
                     onChange={(e) => setNewsletterEmail(e.target.value)}
                     placeholder="Enter your email"
-                    className="w-full bg-[#FFFDF6] px-3.5 py-2 text-xs text-[#16261C] placeholder:text-slate-500 focus:outline-none"
+                    className="w-full bg-[#FFFDF6] px-3.5 py-2 text-xs text-[#261313] placeholder:text-slate-500 focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={newsletterBusy}
-                    className="shrink-0 bg-[#C6A65B] px-4 py-2 text-xs font-bold text-[#183D27] transition-colors hover:bg-[#d6b76c] disabled:opacity-60"
+                    className="shrink-0 bg-[#C6A65B] px-4 py-2 text-xs font-bold text-[#9C2220] transition-colors hover:bg-[#d6b76c] disabled:opacity-60"
                   >
                     Subscribe
                   </button>
@@ -593,15 +613,11 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        <div className="border-t border-white/15 px-4 py-4 text-xs text-[#A8B99A]">
+        <div className="border-t border-white/15 px-4 py-4 text-xs text-[#E2B9B8]">
           <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 sm:flex-row sm:px-2">
             <div>
               © {new Date().getFullYear()} {storeInfo.business_name}. Original brand photography &amp;
               handmade soap formulations.
-              {' · '}
-              <Link to="/admin/login" className="text-[#F8F5EB] underline hover:text-[#C6A65B]">
-                Admin Console
-              </Link>
             </div>
             <div className="inline-flex items-center gap-1.5 text-[#E4DFCE]">
               <span>Nature&apos;s care. Always.</span>
@@ -616,7 +632,8 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
           type="button"
           aria-label="Back to top"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          className="no-print fixed bottom-5 left-5 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-md hover:bg-[var(--bg-subtle)]"
+          style={{ bottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}
+          className="ko-float-bottom no-print fixed left-5 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-md hover:bg-[var(--bg-subtle)]"
         >
           <ArrowUp className="h-4 w-4" />
         </button>
@@ -626,7 +643,8 @@ export function StorefrontLayout({ children }: { children: React.ReactNode }) {
           href={`tel:${(storeInfo.business_phone || '').replace(/[^+\d]/g, '')}`}
           aria-label={`Call Karnatik Organics on ${storeInfo.business_phone}`}
           title={`Call Us: ${storeInfo.business_phone}`}
-          className="no-print fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-[#183D27] px-4 py-2.5 text-xs font-semibold text-[#FFFDF6] shadow-lg ring-1 ring-[#C6A65B]/60 transition-transform hover:-translate-y-0.5 hover:bg-[#214B32]"
+          style={{ bottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}
+          className="ko-float-bottom no-print fixed right-5 z-40 inline-flex items-center gap-2 rounded-full bg-[#9C2220] px-4 py-2.5 text-xs font-semibold text-[#FFFDF6] shadow-lg ring-1 ring-[#C6A65B]/60 transition-transform hover:-translate-y-0.5 hover:bg-[#7E1B19]"
         >
           <Phone className="h-4 w-4 text-[#C6A65B]" aria-hidden="true" />
           <span>Call Us</span>

@@ -143,12 +143,13 @@ describe('Karnatik Organics Multi-Page Routing & UI', () => {
     expect(await screen.findByText('Coconut Radiance')).toBeInTheDocument();
   });
 
-  it('renders separate Admin Login page without Storefront header', async () => {
+  it('redirects /admin/login to the unified storefront Login page', async () => {
     renderAt('/admin/login');
     expect(
-      await screen.findByRole('heading', { name: /Administrator Console/i })
+      await screen.findByRole('heading', { name: /^Login$/i })
     ).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Primary Navigation/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Email address or username/i)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Admin Console/i })).not.toBeInTheDocument();
   });
 
   it('renders Custom 404 page on unknown routes', () => {
@@ -375,10 +376,10 @@ describe('Karnatik Organics Multi-Page Routing & UI', () => {
     expect(await screen.findByText('Coconut Radiance')).toBeInTheDocument();
   });
 
-  it('redirects /admin/audit-logs to Administrator Console when unauthenticated', async () => {
+  it('redirects /admin/audit-logs to unified Login when unauthenticated', async () => {
     renderAt('/admin/audit-logs');
     expect(
-      await screen.findByRole('heading', { name: /Administrator Console/i })
+      await screen.findByRole('heading', { name: /^Login$/i })
     ).toBeInTheDocument();
   });
 

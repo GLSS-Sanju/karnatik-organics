@@ -14,6 +14,32 @@ const RECOMMENDED_ADMIN_SEATS = [
   '6. Support / Backup Admin',
 ];
 
+const FEATURE_TABS: Array<{ key: string; label: string; perms: string[] }> = [
+  { key: 'orders', label: 'Orders', perms: ['orders.read', 'orders.update'] },
+  { key: 'products', label: 'Products & Reviews', perms: ['products.read', 'products.write'] },
+  { key: 'inventory', label: 'Inventory', perms: ['inventory.read', 'inventory.adjust'] },
+  { key: 'coupons', label: 'Coupons, Offers & Spin Wheel', perms: ['coupons.manage'] },
+  { key: 'content', label: 'Ingredients & Our Story', perms: ['content.manage'] },
+  { key: 'homepage', label: 'Homepage (Banners / Ticker / Videos / Festivals / Pages)', perms: ['homepage.manage'] },
+  { key: 'customers', label: 'Customers', perms: ['customers.read', 'customers.manage'] },
+  { key: 'crm', label: 'CRM & Alerts', perms: ['crm.manage', 'notifications.read'] },
+  { key: 'reports', label: 'Reports & Exports', perms: ['reports.read'] },
+  { key: 'audit', label: 'Audit Logs', perms: ['audit.read'] },
+  { key: 'settings', label: 'Store Settings (excl. Theme Colours)', perms: ['settings.manage'] },
+];
+
+function toggleFeaturePerms(current: string[], perms: string[]): string[] {
+  const hasAll = perms.every((p) => current.includes(p));
+  if (hasAll) {
+    return current.filter((p) => !perms.includes(p));
+  }
+  return Array.from(new Set([...current, ...perms]));
+}
+
+function isFeatureEnabled(current: string[], perms: string[]): boolean {
+  return perms.every((p) => current.includes(p));
+}
+
 export function AdminAccessManager() {
   const { admin, refreshAdmin, hasPermission } = useAdminAuth();
   const { showToast } = useToast();
@@ -40,6 +66,15 @@ export function AdminAccessManager() {
   const [newAdmRole, setNewAdmRole] = useState<'store_manager' | 'order_staff' | 'super_admin'>(
     'store_manager',
   );
+  const [newAdmUseCustom, setNewAdmUseCustom] = useState(true);
+  const [newAdmPerms, setNewAdmPerms] = useState<string[]>([
+    'orders.read',
+    'orders.update',
+    'products.read',
+    'products.write',
+    'inventory.read',
+    'inventory.adjust',
+  ]);
   const [creatingAdmin, setCreatingAdmin] = useState(false);
 
   // Edit / Maintain Existing Team Admin Credentials
@@ -50,6 +85,8 @@ export function AdminAccessManager() {
     'store_manager',
   );
   const [editPassword, setEditPassword] = useState('');
+  const [editUseDefaults, setEditUseDefaults] = useState(false);
+  const [editPerms, setEditPerms] = useState<string[]>([]);
   const [savingMember, setSavingMember] = useState(false);
 
   useEffect(() => {
@@ -120,6 +157,8 @@ export function AdminAccessManager() {
           password: newAdmPw,
           role_name: newAdmRole,
           is_active: true,
+          custom_permissions:
+            newAdmRole !== 'super_admin' && newAdmUseCustom ? newAdmPerms : null,
         }),
       });
       setNewAdmName('');
@@ -145,6 +184,8 @@ export function AdminAccessManager() {
         : 'store_manager') as 'store_manager' | 'order_staff' | 'super_admin',
     );
     setEditPassword('');
+    setEditUseDefaults(false);
+    setEditPerms(member.custom_permissions ?? member.effective_permissions ?? []);
   };
 
   const handleSaveMemberUpdate = async (e: React.FormEvent, member: AdminAccountItem) => {
@@ -158,6 +199,9 @@ export function AdminAccessManager() {
           username: editUsername.trim() || null,
           role_name: member.id === admin?.id ? undefined : editRole,
           new_password: editPassword.trim() || null,
+          use_role_defaults: editRole !== 'super_admin' && editUseDefaults,
+          custom_permissions:
+            editRole !== 'super_admin' && !editUseDefaults ? editPerms : null,
         }),
       });
       setEditingMemberId(null);
@@ -359,7 +403,7 @@ export function AdminAccessManager() {
                   key={seat}
                   className={`rounded-full px-2 py-0.5 ${
                     idx < activeAdminCount
-                      ? 'bg-emerald-100 font-semibold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
+                      ? 'bg-red-100 font-semibold text-red-900 dark:bg-red-950 dark:text-red-200'
                       : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)]'
                   }`}
                 >
@@ -456,6 +500,37 @@ export function AdminAccessManager() {
                 className="input-field mt-1 text-sm"
               />
             </div>
+            {newAdmRole !== 'super_admin' && (
+              <div className="sm:col-span-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold">Select Sidebar Tabs / Features</span>
+                  <label className="flex items-center gap-1.5 text-[11px]">
+                    <input
+                      type="checkbox"
+                      checked={newAdmUseCustom}
+                      onChange={(e) => setNewAdmUseCustom(e.target.checked)}
+                    />
+                    Custom selection (uncheck for role defaults)
+                  </label>
+                </div>
+                {newAdmUseCustom && (
+                  <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {FEATURE_TABS.map((tab) => (
+                      <label key={tab.key} className="flex items-center gap-2 text-[11px]">
+                        <input
+                          type="checkbox"
+                          checked={isFeatureEnabled(newAdmPerms, tab.perms)}
+                          onChange={() =>
+                            setNewAdmPerms((prev) => toggleFeaturePerms(prev, tab.perms))
+                          }
+                        />
+                        <span>{tab.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             <div className="sm:col-span-2">
               <button type="submit" disabled={creatingAdmin} className="btn-primary text-xs">
                 {creatingAdmin ? 'Creating Account...' : 'Create Admin Account'}
@@ -545,6 +620,37 @@ export function AdminAccessManager() {
                       onChange={(e) => setEditPassword(e.target.value)}
                       className="input-field py-1.5 text-xs"
                     />
+                    {editRole !== 'super_admin' && m.id !== admin?.id && (
+                      <div className="sm:col-span-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 p-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold">Allowed Tabs / Features</span>
+                          <label className="flex items-center gap-1.5 text-[10px]">
+                            <input
+                              type="checkbox"
+                              checked={editUseDefaults}
+                              onChange={(e) => setEditUseDefaults(e.target.checked)}
+                            />
+                            Reset to role defaults
+                          </label>
+                        </div>
+                        {!editUseDefaults && (
+                          <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                            {FEATURE_TABS.map((tab) => (
+                              <label key={tab.key} className="flex items-center gap-2 text-[11px]">
+                                <input
+                                  type="checkbox"
+                                  checked={isFeatureEnabled(editPerms, tab.perms)}
+                                  onChange={() =>
+                                    setEditPerms((prev) => toggleFeaturePerms(prev, tab.perms))
+                                  }
+                                />
+                                <span>{tab.label}</span>
+                              </label>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <div className="sm:col-span-2">
                       <button
                         type="submit"

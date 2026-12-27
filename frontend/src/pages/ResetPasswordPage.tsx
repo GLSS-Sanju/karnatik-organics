@@ -60,7 +60,7 @@ export function ResetPasswordPage() {
 
           {done ? (
             <div className="mt-5 space-y-4">
-              <p className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+              <p className="rounded-xl bg-red-50 p-4 text-sm text-red-900 dark:bg-red-950 dark:text-red-200">
                 Your password has been updated. All previous sessions have been logged out for
                 security.
               </p>

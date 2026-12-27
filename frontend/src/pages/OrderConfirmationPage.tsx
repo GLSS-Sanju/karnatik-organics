@@ -77,6 +77,13 @@ export function OrderConfirmationPage() {
                   Order Number: <strong className="text-[var(--text-primary)]">{order.order_number}</strong> •{' '}
                   {new Date(order.created_at).toLocaleString('en-IN')}
                 </p>
+                {order.gst_enabled_snapshot && (
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                    Tax Invoice: <strong className="font-mono text-[var(--text-primary)]">{order.invoice_number || order.order_number}</strong>
+                    {order.gstin_snapshot ? <> • GSTIN: <strong className="font-mono text-[var(--text-primary)]">{order.gstin_snapshot}</strong></> : null}
+                    {order.gst_place_of_supply ? <> • Place of Supply: {order.gst_place_of_supply}</> : null}
+                  </p>
+                )}
               </div>
             </div>
             <div className="flex flex-col items-end gap-1.5">
@@ -106,7 +113,7 @@ export function OrderConfirmationPage() {
 
             <div>
               <h2 className="font-sans text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                Payment Summary
+                {order.gst_enabled_snapshot ? 'Tax Invoice Summary' : 'Payment Summary'}
               </h2>
               <p className="mt-2 text-sm">
                 Method:{' '}
@@ -121,11 +128,34 @@ export function OrderConfirmationPage() {
               <p className="text-sm text-[var(--text-muted)]">
                 Subtotal: {formatInr(order.subtotal_inr)}
               </p>
+              {Number(order.discount_inr || 0) > 0 && (
+                <p className="text-sm text-red-700 dark:text-red-300">
+                  Discount: −{formatInr(order.discount_inr || '0.00')}
+                </p>
+              )}
+              {order.gst_enabled_snapshot && (
+                <div className="mt-1 space-y-0.5 border-y border-[var(--border-subtle)] py-1.5 text-xs text-[var(--text-muted)]">
+                  <p>
+                    Taxable Value: {formatInr(order.taxable_value_inr || '0.00')} ({order.gst_price_mode_snapshot || 'inclusive'})
+                  </p>
+                  {Number(order.igst_inr || 0) > 0 ? (
+                    <p>IGST: {formatInr(order.igst_inr || '0.00')}</p>
+                  ) : (
+                    <>
+                      <p>CGST: {formatInr(order.cgst_inr || '0.00')}</p>
+                      <p>SGST: {formatInr(order.sgst_inr || '0.00')}</p>
+                    </>
+                  )}
+                  <p className="font-semibold text-[var(--text-primary)]">
+                    Total GST: {formatInr(order.total_gst_inr || '0.00')}
+                  </p>
+                </div>
+              )}
               <p className="text-sm text-[var(--text-muted)]">
                 Shipping: {formatInr(order.shipping_charge_inr)}
               </p>
               <p className="mt-1 text-base font-bold text-[var(--brand-primary)]">
-                Total: {formatInr(order.total_inr)}
+                Grand Total: {formatInr(order.total_inr)}
               </p>
             </div>
           </div>
@@ -136,12 +166,21 @@ export function OrderConfirmationPage() {
             </h2>
             <div className="mt-3 divide-y divide-[var(--border-subtle)] text-sm">
               {order.items.map((item) => (
-                <div key={item.id} className="flex items-center justify-between py-2.5">
+                <div key={item.id} className="flex items-center justify-between gap-4 py-2.5">
                   <div>
                     <p className="font-semibold">{item.product_name_snapshot}</p>
                     <p className="text-xs text-[var(--text-muted)]">
                       {item.weight_grams_snapshot}g × {item.quantity} ({formatInr(item.unit_price_inr)} each)
+                      {item.hsn_code_snapshot ? ` • HSN: ${item.hsn_code_snapshot}` : ''}
                     </p>
+                    {order.gst_enabled_snapshot && Number(item.gst_percent_snapshot || 0) > 0 && (
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Taxable: {formatInr(item.taxable_value_inr || '0.00')} • GST {Number(item.gst_percent_snapshot).toFixed(0)}%: {formatInr(item.gst_amount_inr || '0.00')}
+                        {Number(item.igst_inr || 0) > 0
+                          ? ` (IGST ${formatInr(item.igst_inr || '0.00')})`
+                          : ` (CGST ${formatInr(item.cgst_inr || '0.00')} + SGST ${formatInr(item.sgst_inr || '0.00')})`}
+                      </p>
+                    )}
                   </div>
                   <span className="font-semibold">{formatInr(item.line_total_inr)}</span>
                 </div>

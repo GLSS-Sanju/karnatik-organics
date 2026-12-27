@@ -263,7 +263,7 @@ export function ProductDetailPage() {
                   Only {product.available_quantity} left — order soon!
                 </span>
               ) : (
-                <span className="rounded-full bg-emerald-100 px-3 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+                <span className="rounded-full bg-red-100 px-3 py-0.5 text-xs font-semibold text-red-800 dark:bg-red-950 dark:text-red-200">
                   {product.available_quantity} in stock
                 </span>
               )}
@@ -381,7 +381,7 @@ export function ProductDetailPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold">{rev.reviewer_name}</span>
                         {rev.verified_purchase && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-red-900 dark:bg-red-950 dark:text-red-200">
                             <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                             Verified Purchase
                           </span>

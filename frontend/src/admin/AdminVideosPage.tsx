@@ -26,7 +26,7 @@ import { AdminLayout } from './AdminLayout';
 const STATUS_STYLE: Record<VideoProcessingStatus, string> = {
   uploading: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
   converting: 'bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200',
-  ready: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
+  ready: 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200',
   failed: 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200',
 };
 
@@ -427,7 +427,7 @@ export function AdminVideosPage() {
                             onClick={() => void handleToggle(v)}
                             className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
                               v.is_active
-                                ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
+                                ? 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200'
                                 : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
                             }`}
                           >

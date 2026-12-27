@@ -60,10 +60,10 @@ class FestivalTheme(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     priority: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
-    primary_color: Mapped[str] = mapped_column(String(7), nullable=False, default="#183D27")
+    primary_color: Mapped[str] = mapped_column(String(7), nullable=False, default="#9C2220")
     accent_color: Mapped[str] = mapped_column(String(7), nullable=False, default="#C6A65B")
     surface_tint: Mapped[str] = mapped_column(String(7), nullable=False, default="#F8F5EB")
-    banner_bg_color: Mapped[str] = mapped_column(String(7), nullable=False, default="#183D27")
+    banner_bg_color: Mapped[str] = mapped_column(String(7), nullable=False, default="#9C2220")
     banner_text_color: Mapped[str] = mapped_column(String(7), nullable=False, default="#FFFDF6")
 
     effect_type: Mapped[str] = mapped_column(String(30), nullable=False, default="none")
