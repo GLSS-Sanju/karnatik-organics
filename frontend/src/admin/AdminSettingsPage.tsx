@@ -9,6 +9,7 @@ import type { AuditLogEntry, ContactMessageItem, PublicStoreInfo } from '../type
 import { AdminAccessManager } from './AdminAccessManager';
 import { AdminLayout } from './AdminLayout';
 import { BrandingThemeCard } from './BrandingThemeCard';
+import { DatabaseBackupsCard } from './DatabaseBackupsCard';
 import { GstSettingsCard } from './GstSettingsCard';
 import { HomepageSectionsCard } from './HomepageSectionsCard';
 import { OurStorySettingsCard } from './OurStorySettingsCard';
@@ -449,6 +450,13 @@ export function AdminSettingsPage() {
       <div className="mt-8">
         <AdminAccessManager />
       </div>
+
+      {/* Super-Admin Monthly Database Backups */}
+      {admin?.role === 'super_admin' && (
+        <div className="mt-8">
+          <DatabaseBackupsCard />
+        </div>
+      )}
 
       {/* Contact Messages */}
       <div className="card-surface mt-8 p-6">

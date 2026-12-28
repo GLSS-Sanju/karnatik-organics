@@ -3,15 +3,21 @@
 import logging
 import smtplib
 from email.message import EmailMessage
-from typing import Dict
+from typing import Dict, List, Optional, Tuple
 
 from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
 
-def send_email_if_configured(to_email: str, subject: str, body_text: str) -> Dict[str, object]:
-    """Send plain-text notification email if SMTP settings are configured."""
+def send_email_if_configured(
+    to_email: str,
+    subject: str,
+    body_text: str,
+    attachments: Optional[List[Tuple[str, bytes, str]]] = None,
+    timeout_seconds: int = 10,
+) -> Dict[str, object]:
+    """Send plain-text email (with optional file attachments) if SMTP is configured."""
     settings = get_settings()
     if not settings.smtp_configured:
         logger.info("SMTP not configured; skipped outbound email.")
@@ -23,8 +29,18 @@ def send_email_if_configured(to_email: str, subject: str, body_text: str) -> Dic
     msg["To"] = to_email
     msg.set_content(body_text)
 
+    for item in attachments or []:
+        filename, content, mime_type = item
+        maintype, _, subtype = (mime_type or "application/octet-stream").partition("/")
+        msg.add_attachment(
+            content,
+            maintype=maintype or "application",
+            subtype=subtype or "octet-stream",
+            filename=filename,
+        )
+
     try:
-        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as client:
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=timeout_seconds) as client:
             if settings.smtp_use_tls:
                 client.starttls()
             if settings.smtp_user and settings.smtp_password:

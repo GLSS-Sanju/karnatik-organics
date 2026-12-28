@@ -165,6 +165,14 @@ class StoreSettings(Base):
     home_videos_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     home_video_visible_count: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
     home_video_autoplay_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=6)
+    # Automated monthly database backup settings (super_admin only)
+    backup_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    backup_day_of_month: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    backup_recipient_email: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    backup_retention_count: Mapped[int] = mapped_column(Integer, nullable=False, default=6)
+    backup_last_run_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
     )

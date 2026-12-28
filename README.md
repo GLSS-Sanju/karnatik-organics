@@ -1,15 +1,15 @@
 # Karnatik Organics — Handmade Soap & Skincare E-Commerce Platform
 
 > **Feel the real. Be the real.**  
-> A self-hosted, multi-page e-commerce storefront and isolated administrator console crafted for **Karnatik Organics** (Shivamogga, Karnataka, India). Built to run on a business-owned physical server using **MySQL / MariaDB or PostgreSQL**, **FastAPI**, **React + TypeScript**, **Nginx**, and **local filesystem storage** — with zero paid cloud services, Docker, or Kubernetes.
+> A self-hosted, multi-page e-commerce storefront and isolated administrator console crafted for **Karnatik Organics** (Shivamogga, Karnataka, India). Built to run on a business-owned physical server using **MySQL / MariaDB or PostgreSQL**, **FastAPI**, **React + TypeScript**, **Nginx**, and **local filesystem storage** — with optional Docker Compose and Kubernetes (`k8s/`) deployment manifests ready when needed.
  
 ## Technology Stack
 
 | Layer | Technology | Details |
 |---|---|---|
 | **Storefront & Admin UI** | React 18, TypeScript, Vite, Tailwind CSS, React Router, `react-helmet-async` | Route-split SPA (`React.lazy` + `react-vendor` chunking), dark red `#9C2220` theme (Light & Dark modes), mobile-first (`16px` inputs, `dvh` modals, `viewport-fit=cover`), WebP `<picture>` imagery, WCAG AA semantics |
-| **Backend REST API** | Python 3.12+ / 3.13, FastAPI, Pydantic v2, Uvicorn / Gunicorn | Typed endpoints under `/api/v1`, Razorpay & Shiprocket integrations (safe mock mode when keys blank), GST tax engine, global sanitized error envelopes, OpenAPI docs at `/api/docs` (dev only) |
-| **Database & Migrations** | MySQL 8+ / MariaDB 10.6+, SQLite 3, or PostgreSQL 16+, SQLAlchemy 2.0, Alembic | ACID transactions (`SELECT ... FOR UPDATE`), schema migrations `0001`–`0013_username_story_rzp_sr` (branding, GST, customer username, editable Our Story, Razorpay/Shiprocket columns) |
+| **Backend REST API** | Python 3.12+ / 3.13, FastAPI, Pydantic v2, Uvicorn / Gunicorn | Typed endpoints under `/api/v1`, Razorpay & Shiprocket integrations (mock mode strictly gated behind `ALLOW_MOCK_PAYMENTS=true` in local dev only; disabled in production & on Vercel), GST tax engine, 30s public product cache, global sanitized error envelopes, OpenAPI docs at `/api/docs` (dev only) |
+| **Database & Migrations** | MySQL 8+ / MariaDB 10.6+, SQLite 3 (`NullPool` file pool), or PostgreSQL 16+, SQLAlchemy 2.0, Alembic | ACID transactions (`SELECT ... FOR UPDATE`), schema migrations `0001`–`0016_db_backups` (branding, GST, customer username, custom per-admin permissions, Ingredients & Our Story CRUD, Razorpay/Shiprocket columns, automated monthly DB backups) |
 | **Security & Crypto** | `argon2-cffi` (Argon2id), `cryptography` (Fernet), `pyotp`, `Pillow` | HMAC-SHA512 + Argon2id passwords, `HMAC-SHA512` credential/username/mobile blind indexes, Fernet (`AES-128-CBC + HMAC-SHA256`) at-rest PII encryption, CSRF + Origin checks, constant-time HMAC-SHA256 Razorpay & Shiprocket webhook verification |
 | **Infrastructure** | Nginx, systemd, Docker / Docker Compose, Kubernetes (`k8s/`), local disk (`storage/`) | Multi-stage non-root Dockerfiles, Compose one-command stack, K8s manifests with PVCs/TLS Ingress/HPA, Certbot TLS HTTPS, local DB & media backups |
 
@@ -113,7 +113,7 @@ if (-not (Test-Path .venv)) { python -m venv .venv }
 # Option D (Export standalone phpMyAdmin MySQL & SQLite .sql files to deploy/sql/):
 # .\.venv\Scripts\python.exe scripts\export_mysql_schema.py
 
-# On an existing database after pulling updates (applies Alembic migrations through 0013_username_story_rzp_sr & seeds safely):
+# On an existing database after pulling updates (applies Alembic migrations through 0016_db_backups & seeds safely):
 .\.venv\Scripts\python.exe scripts\sync_schema_and_seed.py
 
 # Start backend API server:
@@ -143,7 +143,7 @@ npm run build
 ## Running Automated Tests
 
 ```powershell
-# Backend tests (68 passed — auth, unified login, dynamic per-admin RBAC, super-admin-only theme colours, Ingredients & Our Story CRUD, IDOR, CSRF, uploads, rate limits, SHA-512 crypto, CRM, stock holds, coupons, GST, username, mocked Razorpay & Shiprocket, Delivery OTP, data reset)
+# Backend tests (78 passed — auth, unified login, dynamic per-admin RBAC, super-admin-only theme colours & DB backups, Ingredients & Our Story CRUD, IDOR, CSRF, uploads, rate limits, concurrency pool/cache, SHA-512 crypto, CRM, stock holds, coupons, GST, username, mocked Razorpay gating & Shiprocket, Delivery OTP, data reset)
 cd "c:\Users\Sanjay G L\Desktop\new page karnatik"
 .\backend\.venv\Scripts\python.exe -m pytest tests/backend -v
 
@@ -163,7 +163,7 @@ Managed entirely from the Admin Console (`homepage.manage` permission for `super
 - **`/admin/banners`** — Scheduled hero banner slider (1–10 slides, desktop + optional mobile image, auto-converted to WebP, live preview, arrows/dots/autoplay settings).
 - **`/admin/ticker`** — Seamless pure-CSS scrolling strip (`text`, live `product`, `offer`, click-to-copy `coupon` with automatic hiding when expired/inactive/exhausted).
 - **`/admin/videos`** — Auto-playing muted video row (uploads up to 200 MB in MP4/MOV/AVI/MKV/WebM/3GP, queued sequentially for FFmpeg conversion to VP9 WebM + H.264 MP4 ≤720p + WebP poster, retry button on failure).
-- **`/admin/festivals`** — Scheduled Festival Themes (24 built-in Indian/seasonal presets including Sankranti, Pongal, Holi, Yugadi, Ram Navami, Akshaya Tritiya, Buddha Purnima, Krishna Janmashtami, Raksha Bandhan, Ganesh Chaturthi, Gowri Ganesha, Dasara, Sharada Puja, Gandhi Jayanti, Guru Nanak Jayanti, Deepavali, Karthika Deepa, Christmas, Independence Day, Republic Day, Eid Milad, Ramzan, Ambedkar Jayanti, and Shivaratri, plus custom festivals). Includes theme colours, greeting bar, WebP banner backdrop, original inline SVG corner art, lightweight non-blocking `<canvas>` effects with cursor swirl, Christmas snow-pile CSS ledges, low-power phone throttling, `prefers-reduced-motion` respect, tab-hidden pause, and a visitor effects on/off toggle.
+- **`/admin/festivals`** — Scheduled Festival Themes (24 built-in Indian/seasonal presets including Sankranti, Pongal, Holi, Yugadi, Ram Navami, Akshaya Tritiya, Buddha Purnima, Krishna Janmashtami, Raksha Bandhan, Ganesh Chaturthi, Gowri Ganesha, Dasara, Sharada Puja, Gandhi Jayanti, Guru Nanak Jayanti, Deepavali, Karthika Deepa, Christmas, Independence Day, Republic Day, Eid Milad, Ramzan, Ambedkar Jayanti, and Shivaratri, plus custom festivals). Includes theme colours, WebP banner backdrop, original inline SVG corner art, lightweight non-blocking `<canvas>` effects with cursor swirl (including tricolor flag walls and 3-jet flypasts on Independence Day & Republic Day), Christmas snow-pile CSS ledges, low-power phone throttling, `prefers-reduced-motion` respect, tab-hidden pause, and an admin-only on/off switch.
 - **`/admin/pages`** — Elementor-style Page Builder for custom landing pages served at `/p/<slug>`. Build pages from 9 structured JSON section blocks (banner slider, heading & text, image, video, product grid, offer strip, scrolling strip, FAQ, contact form) with draft/preview/publish, duplicate, reorder, optional navigation menu visibility, SEO title/description, sitemap inclusion, strict sanitization, and zero raw scripts.
 - **`/admin/settings` → Homepage Sections** — On/off switches for each section (hides publicly without deleting data).
 
