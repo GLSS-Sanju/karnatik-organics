@@ -1,0 +1,45 @@
+# Karnatik Organics — Hosty Care LiteSpeed / Apache Configuration
+# Zero Python, Zero Node.js, Zero Composer required on the server.
+
+Options -Indexes -MultiViews
+RewriteEngine On
+
+# Force HTTPS (uncomment after SSL is active in cPanel)
+# RewriteCond %{HTTPS} !=on
+# RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+# Security headers
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(self), microphone=(), camera=()"
+    Header always set Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.razorpay.com https://*.googleusercontent.com; media-src 'self' blob:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://nominatim.openstreetmap.org; frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://www.google.com https://maps.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://api.razorpay.com;"
+</IfModule>
+
+# Block direct access to sensitive files
+<FilesMatch "^\.(env|git|htaccess)|.*\.(sql|sqlite|db|gz|log|ini|sh)$">
+    Require all denied
+</FilesMatch>
+
+# Route API, Media, Sitemap, and Robots requests to pure PHP front controller
+RewriteRule ^api(/.*)?$ api/index.php [QSA,L]
+RewriteRule ^media(/.*)?$ api/index.php [QSA,L]
+RewriteRule ^sitemap\.xml$ api/index.php [QSA,L]
+RewriteRule ^robots\.txt$ api/index.php [QSA,L]
+
+# Long-cache hashed Vite assets
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 1 year"
+    ExpiresByType application/javascript "access plus 1 year"
+    ExpiresByType image/webp "access plus 30 days"
+    ExpiresByType image/jpeg "access plus 30 days"
+    ExpiresByType image/png "access plus 30 days"
+</IfModule>
+
+# React SPA fallback (prevents 404 on /shop, /login, /admin/dashboard refreshes)
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.html [L]

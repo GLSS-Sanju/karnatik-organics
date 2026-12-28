@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Karnatik Organics — Standalone MySQL / MariaDB Schema Export (phpMyAdmin)
 -- Alembic Head Revision: 0007_product_videos
--- Generated: 2026-12-25 06:49:52 UTC
+-- Generated: 2026-12-28 05:57:42 UTC
 -- Compatible with: MySQL 8.0+, MariaDB 10.6+ (XAMPP phpMyAdmin)
 -- =============================================================================
 
@@ -207,6 +207,24 @@ CREATE INDEX ix_spin_wheel_slices_order ON spin_wheel_slices (display_order);
 CREATE TABLE IF NOT EXISTS store_settings (
 	id INTEGER NOT NULL, 
 	business_name VARCHAR(150) NOT NULL, 
+	tagline VARCHAR(160) NOT NULL, 
+	logo_url VARCHAR(300), 
+	previous_logo_url VARCHAR(300), 
+	favicon_url VARCHAR(300), 
+	og_image_url VARCHAR(300), 
+	brand_primary_hex VARCHAR(7) NOT NULL, 
+	brand_hover_hex VARCHAR(7) NOT NULL, 
+	branding_version INTEGER NOT NULL, 
+	gst_enabled BOOL NOT NULL, 
+	gstin VARCHAR(20) NOT NULL, 
+	business_state VARCHAR(100) NOT NULL, 
+	default_gst_percent NUMERIC(5, 2) NOT NULL, 
+	gst_price_mode VARCHAR(16) NOT NULL, 
+	invoice_prefix VARCHAR(16) NOT NULL, 
+	our_story_heading VARCHAR(200), 
+	our_story_body TEXT, 
+	our_story_mission TEXT, 
+	our_story_vision TEXT, 
 	business_email VARCHAR(255) NOT NULL, 
 	business_phone VARCHAR(30) NOT NULL, 
 	whatsapp_number VARCHAR(30) NOT NULL, 
@@ -242,10 +260,29 @@ CREATE TABLE IF NOT EXISTS store_settings (
 	home_videos_enabled BOOL NOT NULL, 
 	home_video_visible_count INTEGER NOT NULL, 
 	home_video_autoplay_seconds INTEGER NOT NULL, 
+	backup_enabled BOOL NOT NULL, 
+	backup_day_of_month INTEGER NOT NULL, 
+	backup_recipient_email VARCHAR(255) NOT NULL, 
+	backup_retention_count INTEGER NOT NULL, 
+	backup_last_run_at DATETIME, 
 	updated_at DATETIME NOT NULL, 
 	PRIMARY KEY (id), 
 	CONSTRAINT ck_store_settings_singleton CHECK (id = 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Table: `story_sections`
+CREATE TABLE IF NOT EXISTS story_sections (
+	id CHAR(32) NOT NULL, 
+	title VARCHAR(200) NOT NULL, 
+	tag VARCHAR(80), 
+	body TEXT NOT NULL, 
+	display_order INTEGER NOT NULL, 
+	is_active BOOL NOT NULL, 
+	created_at DATETIME NOT NULL, 
+	updated_at DATETIME NOT NULL, 
+	PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_story_sections_order_active ON story_sections (is_active, display_order);
 
 -- Table: `users`
 CREATE TABLE IF NOT EXISTS users (
@@ -294,6 +331,7 @@ CREATE TABLE IF NOT EXISTS admin_users (
 	username_hash VARCHAR(128), 
 	totp_secret_encrypted VARCHAR(255), 
 	totp_enabled BOOL NOT NULL, 
+	custom_permissions JSON, 
 	last_login_at DATETIME, 
 	created_at DATETIME NOT NULL, 
 	updated_at DATETIME NOT NULL, 
@@ -323,6 +361,28 @@ CREATE INDEX ix_audit_logs_action ON audit_logs (action);
 CREATE INDEX ix_audit_logs_actor_user_id ON audit_logs (actor_user_id);
 CREATE INDEX ix_audit_logs_created_at ON audit_logs (created_at);
 
+-- Table: `backup_runs`
+CREATE TABLE IF NOT EXISTS backup_runs (
+	id CHAR(32) NOT NULL, 
+	trigger_type VARCHAR(20) NOT NULL, 
+	engine VARCHAR(24) NOT NULL, 
+	filename VARCHAR(180) NOT NULL, 
+	file_size_bytes BIGINT NOT NULL, 
+	sha256_checksum VARCHAR(64) NOT NULL, 
+	status VARCHAR(20) NOT NULL, 
+	email_sent BOOL NOT NULL, 
+	email_recipient TEXT, 
+	email_note VARCHAR(255), 
+	error_message VARCHAR(500), 
+	created_by_user_id CHAR(32), 
+	created_at DATETIME NOT NULL, 
+	PRIMARY KEY (id), 
+	UNIQUE (filename), 
+	FOREIGN KEY(created_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_backup_runs_created_at ON backup_runs (created_at);
+CREATE INDEX ix_backup_runs_trigger_status ON backup_runs (trigger_type, status);
+
 -- Table: `carts`
 CREATE TABLE IF NOT EXISTS carts (
 	id CHAR(32) NOT NULL, 
@@ -351,6 +411,8 @@ CREATE TABLE IF NOT EXISTS customer_profiles (
 	id CHAR(32) NOT NULL, 
 	user_id CHAR(32) NOT NULL, 
 	full_name TEXT NOT NULL, 
+	username TEXT, 
+	username_hash VARCHAR(128), 
 	mobile_number TEXT NOT NULL, 
 	mobile_hash VARCHAR(128), 
 	terms_accepted_at DATETIME NOT NULL, 
@@ -358,9 +420,11 @@ CREATE TABLE IF NOT EXISTS customer_profiles (
 	updated_at DATETIME NOT NULL, 
 	PRIMARY KEY (id), 
 	UNIQUE (user_id), 
-	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE
+	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE, 
+	UNIQUE (username_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_customer_profiles_mobile_hash ON customer_profiles (mobile_hash);
+CREATE UNIQUE INDEX ix_customer_profiles_username_hash ON customer_profiles (username_hash);
 
 -- Table: `investment_records`
 CREATE TABLE IF NOT EXISTS investment_records (
@@ -393,6 +457,26 @@ CREATE TABLE IF NOT EXISTS orders (
 	coupon_discount_percent NUMERIC(5, 2), 
 	shipping_charge_inr NUMERIC(10, 2) NOT NULL, 
 	total_inr NUMERIC(10, 2) NOT NULL, 
+	invoice_number VARCHAR(40), 
+	gst_enabled_snapshot BOOL NOT NULL, 
+	gstin_snapshot VARCHAR(20) NOT NULL, 
+	gst_price_mode_snapshot VARCHAR(16) NOT NULL, 
+	gst_place_of_supply VARCHAR(100) NOT NULL, 
+	taxable_value_inr NUMERIC(10, 2) NOT NULL, 
+	cgst_inr NUMERIC(10, 2) NOT NULL, 
+	sgst_inr NUMERIC(10, 2) NOT NULL, 
+	igst_inr NUMERIC(10, 2) NOT NULL, 
+	total_gst_inr NUMERIC(10, 2) NOT NULL, 
+	razorpay_order_id VARCHAR(100), 
+	razorpay_payment_id VARCHAR(100), 
+	razorpay_signature VARCHAR(255), 
+	razorpay_refund_id VARCHAR(100), 
+	shiprocket_order_id VARCHAR(100), 
+	shiprocket_shipment_id VARCHAR(100), 
+	shiprocket_awb_code VARCHAR(100), 
+	shiprocket_courier_name VARCHAR(120), 
+	shiprocket_tracking_status VARCHAR(120), 
+	shiprocket_tracking_url VARCHAR(500), 
 	status VARCHAR(30) NOT NULL, 
 	tracking_stage VARCHAR(60), 
 	tracking_location VARCHAR(200), 
@@ -461,6 +545,8 @@ CREATE TABLE IF NOT EXISTS products (
 	price_inr NUMERIC(10, 2) NOT NULL, 
 	discount_percent NUMERIC(5, 2) NOT NULL, 
 	cost_price_inr NUMERIC(10, 2) NOT NULL, 
+	gst_percent NUMERIC(5, 2), 
+	hsn_code VARCHAR(20), 
 	weight_grams INTEGER NOT NULL, 
 	ingredients TEXT NOT NULL, 
 	benefits TEXT NOT NULL, 
@@ -646,6 +732,23 @@ CREATE TABLE IF NOT EXISTS home_videos (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_home_videos_active_status_order ON home_videos (is_active, processing_status, display_order);
 
+-- Table: `ingredient_entries`
+CREATE TABLE IF NOT EXISTS ingredient_entries (
+	id CHAR(32) NOT NULL, 
+	title VARCHAR(160) NOT NULL, 
+	subtitle VARCHAR(160), 
+	description TEXT NOT NULL, 
+	benefits TEXT, 
+	product_id CHAR(32), 
+	display_order INTEGER NOT NULL, 
+	is_active BOOL NOT NULL, 
+	created_at DATETIME NOT NULL, 
+	updated_at DATETIME NOT NULL, 
+	PRIMARY KEY (id), 
+	FOREIGN KEY(product_id) REFERENCES products (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_ingredient_entries_order_active ON ingredient_entries (is_active, display_order);
+
 -- Table: `inventory`
 CREATE TABLE IF NOT EXISTS inventory (
 	id CHAR(32) NOT NULL, 
@@ -709,6 +812,13 @@ CREATE TABLE IF NOT EXISTS order_items (
 	unit_cost_inr NUMERIC(10, 2) NOT NULL, 
 	quantity INTEGER NOT NULL, 
 	line_total_inr NUMERIC(10, 2) NOT NULL, 
+	hsn_code_snapshot VARCHAR(20), 
+	gst_percent_snapshot NUMERIC(5, 2) NOT NULL, 
+	taxable_value_inr NUMERIC(10, 2) NOT NULL, 
+	gst_amount_inr NUMERIC(10, 2) NOT NULL, 
+	cgst_inr NUMERIC(10, 2) NOT NULL, 
+	sgst_inr NUMERIC(10, 2) NOT NULL, 
+	igst_inr NUMERIC(10, 2) NOT NULL, 
 	PRIMARY KEY (id), 
 	CONSTRAINT ck_order_items_price_nonneg CHECK (unit_price_inr >= 0), 
 	CONSTRAINT ck_order_items_qty_pos CHECK (quantity > 0), 

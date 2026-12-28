@@ -1,1 +1,0 @@
-"""Karnatik Organics backend package."""

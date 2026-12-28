@@ -1,8 +1,8 @@
 # Technical Requirements Document (TRD) — Karnatik Organics
 
-**Document Version:** 2.0  
-**Date:** 2026-12-27  
-**Target Environment:** Self-Hosted Physical Server, Docker Compose, or Kubernetes (`k8s/`; Ubuntu Server 24.04 LTS / Debian 12 recommended; Windows local dev + XAMPP MySQL supported)
+**Document Version:** 3.0  
+**Date:** 2026-12-28  
+**Target Environment:** Hosty Care / cPanel Shared Hosting (LiteSpeed + PHP 8.1+ + MySQL / MariaDB, zero Python, zero Node.js, zero Composer on server; Windows/Linux local Vite build supported)
 
 ---
 
@@ -10,18 +10,15 @@
 
 | Layer | Technology | Rationale |
 |---|---|---|
-| **Frontend Framework** | React 18 + TypeScript + Vite | Type-safe multi-page client architecture compiling to static HTML/CSS/JS bundles served directly by Nginx with zero production Node.js process overhead. |
-| **Routing & SEO Metadata** | React Router + `react-helmet-async` + FastAPI dynamic SEO endpoints | Multi-page storefront & admin routing, dynamic per-page meta/Open Graph/Twitter/JSON-LD, static social preview tags in `index.html`, plus dynamic FastAPI `/sitemap.xml` (with product images) and `/robots.txt` proxied by Nginx/Vite. |
+| **Frontend Framework** | React 18 + TypeScript + Vite | Type-safe multi-page client architecture compiling locally to static HTML/CSS/JS bundles (`deploy/hostycare/public_html/`) served directly by LiteSpeed with zero Node.js on the server. |
+| **Routing & SEO Metadata** | React Router + `react-helmet-async` + PHP dynamic SEO endpoints | Multi-page storefront & admin routing, dynamic per-page meta/Open Graph/Twitter/JSON-LD, `.htaccess` SPA fallback, plus dynamic PHP `/sitemap.xml` and `/robots.txt`. |
 | **Styling & UI** | Tailwind CSS + CSS Custom Properties (`tokens.css`) | Dark Red (`#9C2220`), Deep Red (`#7E1B19`), Cream (`#F8F5EB`), Ivory (`#FFFDF6`), and Gold (`#C6A65B`) palette with warm dark mode support (`#191111` / `#231717`). |
-| **Backend Framework** | Python 3.12+ / 3.13 + FastAPI + Uvicorn (behind Gunicorn/systemd on Linux) | High-performance typed async/sync REST API, automatic OpenAPI schema (disabled in production), strict Pydantic v2 request/response validation. |
-| **Database & Migrations** | MySQL 8+ / MariaDB 10.6+ or PostgreSQL 16+ + SQLAlchemy 2.0 + Alembic (SQLite supported for dev/tests) | Dual-engine support (`pymysql` or `psycopg3`; `NullPool` + WAL for file SQLite), ACID transactions, `SELECT ... FOR UPDATE` row locking, Alembic migrations (`0001_initial_schema` through `0016_db_backups`). |
-| **Password, Lookup Hash & PII Security** | `argon2-cffi` (Argon2id) + `cryptography` (Fernet) + `pyotp` (TOTP) | `HMAC-SHA512 + Argon2id` password hashing, `SHA-512` session/reset token digests, keyed 128-char `HMAC-SHA512` lookup hashes (`email_hash`, `username_hash`, `mobile_hash`), constant-time HMAC-SHA256 Razorpay & Shiprocket webhook verification, and Fernet (`AES-128-CBC + HMAC-SHA256`) at-rest PII encryption via `ProtectedText`/`ProtectedJSON`. |
-| **File & Image Handling** | `Pillow` (PIL) + `python-multipart` | Magic-byte MIME validation, re-encoding/EXIF stripping to eliminate polyglot/XSS payloads, safe UUID filenames stored outside executable paths. |
-| **Reporting Export** | Python stdlib `csv` + `openpyxl` | Generates sanitized CSV (with formula-injection neutralization) and formatted `.xlsx` sales reports directly on the backend. |
-| **Reverse Proxy & Web Server** | Nginx | Terminates TLS/HTTPS (Certbot / `308`/`301` redirect template), load-balances backend workers via `upstream karnatik_api_pool` (`least_conn` + `keepalive`), sets `Permissions-Policy: geolocation=(self)`, enforces `etag on` / `304` revalidation + upload limits, and serves validated product images with `X-Content-Type-Options: nosniff` |
-| **Testing Stack** | `pytest` + FastAPI `TestClient` + `Vitest` + React Testing Library | Automated unit, integration, transaction concurrency, GST, mocked Razorpay/Shiprocket, RBAC, and security verification. |
-
-> **Containerization (Optional):** Multi-stage non-root `Dockerfile`s, `docker-compose.yml`, and Kubernetes manifests (`k8s/`) are provided for portable deployment (see `docs/DOCKER-AND-KUBERNETES.md`). Zero secrets are baked into images.
+| **Backend Framework** | Pure PHP 8.1+ (PDO MySQL/MariaDB, zero Composer) | Dependency-free front controller (`php_backend/index.php`) supporting `/api/v1/*`, `/media/*`, GST CGST/SGST/IGST math, fail-closed Razorpay (`ALLOW_MOCK_PAYMENTS=false`), Shiprocket, and STARTTLS SMTP mailer. |
+| **Database & Schema** | MySQL 8+ / MariaDB 10.6+ (SQLite for local tests) | Full `0001`–`0016_db_backups` phpMyAdmin DDL (`deploy/sql/karnatik_organics_mysql.sql`) + idempotent CLI seeder (`php_backend/seed_once.php`). |
+| **Password, Lookup Hash & PII Security** | `PASSWORD_ARGON2ID` + OpenSSL `AES-128-CBC` + `HMAC-SHA256` (Fernet `enc:v1:`) + `HMAC-SHA512` | `HMAC-SHA512 + Argon2id` password hashing, `SHA-512` session/reset token digests, keyed 128-char `HMAC-SHA512` lookup hashes, constant-time HMAC webhook checks, and RFC 6238 TOTP 2FA. |
+| **Reporting Export** | Native PHP `fputcsv` | Formula-safe CSV sales/orders export (`ko_csv_safe`) opening directly in Excel / Google Sheets without Composer dependencies. |
+| **Reverse Proxy & Web Server** | LiteSpeed / Apache `.htaccess` | Enforces TLS/HTTPS redirect, security headers & CSP (Google Maps + Razorpay), blocks `.env`/`.sql`/`.gz`, routes `/api/*`, `/media/*`, `/sitemap.xml`, `/robots.txt` to PHP, and serves React SPA fallback. |
+| **Testing Stack** | Pure PHP CLI (`php -l`, `php_backend/test_smoke.php`) + `Vitest` + React Testing Library | Automated PHP syntax lint, schema/seed/crypto/backup smoke tests, and frontend component/routing/build verification. |
 
 ---
 
@@ -29,40 +26,23 @@
 
 ```text
 karnatik-organics/
-├── docs/                          # Architecture, PRD, TRD, DB, API, Security, Roadmap, Server, Backup, Onboarding & Agreement docs
-│   ├── 01-PRD.md ... 08-IMPLEMENTATION-ROADMAP.md
-│   ├── ONBOARDING-CHECKLIST.md
-│   ├── SERVER-INSTALLATION.md
-│   ├── BACKUP-AND-RECOVERY.md
-│   ├── PROJECT-PAYMENT-AGREEMENT.md
-│   └── Karnatik-Organics-Valuation-And-Agreement.docx
-├── backend/
-│   ├── alembic/                   # Alembic migrations (0001..0016_db_backups) & env.py
-│   ├── alembic.ini
-│   ├── scripts/
-│   │   ├── _db_init_common.py
-│   │   ├── export_mysql_schema.py # Generates phpMyAdmin-ready deploy/sql/karnatik_organics_mysql.sql
-│   │   ├── init_local_mysql.py    # Interactive Windows/XAMPP MySQL initializer
-│   │   ├── init_local_postgres.py # Interactive local PostgreSQL initializer
-│   │   └── sync_schema_and_seed.py
-│   ├── app/
-│   │   ├── main.py                # FastAPI entrypoint, CORS, security headers, exception handlers, media/SEO routes
-│   │   ├── core/
-│   │   │   ├── config.py          # Pydantic BaseSettings loading backend/.env
-│   │   │   ├── crypto_types.py    # ProtectedText & ProtectedJSON SQLAlchemy Fernet TypeDecorators
-│   │   │   ├── database.py        # SQLAlchemy engine, SessionLocal, Base
-│   │   │   ├── security.py        # HMAC-SHA512+Argon2id, HMAC-SHA512 blind indexes, webhook HMAC, Fernet PII, TOTP
-│   │   │   ├── rate_limit.py      # Sliding-window limiter + X-Real-IP / rightmost XFF anti-spoofing
-│   │   │   ├── storage.py         # Pillow image verification, EXIF strip, WebP conversion, traversal guard
-│   │   │   └── email.py           # Optional SMTP mailer (graceful no-op when unconfigured)
-│   │   ├── models/                # SQLAlchemy ORM models (user, product, order, operations)
-│   │   ├── schemas/               # Pydantic v2 input/output schemas
-│   │   ├── api/
-│   │   │   ├── deps.py            # DB session, current_customer, current_admin, RBAC, CSRF, audit helper
-│   │   │   └── v1/
-│   │   │       ├── router.py
-│   │   │       ├── auth.py        # Customer register, login, logout, forgot/reset password, change pw
-│   │   │       ├── products.py    # Public catalogue, search, category/price/stock filter, reviews
+├── docs/                          # Architecture, PRD, TRD, DB, API, Security, Test Cases & Client Confirmation
+├── php_backend/                   # Zero-dependency PHP 8.1+ REST API (deploy OUTSIDE public_html)
+│   ├── index.php                  # Front controller
+│   ├── seed_once.php              # Idempotent CLI seeder
+│   ├── backup_cron.php            # Monthly automated DB backup cron runner
+│   ├── test_smoke.php             # Pure PHP CLI smoke test
+│   ├── core/                      # config.php, db.php, crypto.php, http.php, mail.php, auth.php
+│   └── routes/                    # public.php, auth.php, shop.php, shipping_and_orders.php, admin.php, admin_extra.php
+├── deploy/
+│   ├── hostycare/                 # Ready-to-upload Hosty Care bundle & DEPLOY-HOSTYCARE.md
+│   │   ├── .env.hostycare.example
+│   │   └── public_html/           # Pre-built React dist + .htaccess + api/index.php bridge
+│   └── sql/
+│       ├── karnatik_organics_mysql.sql    # phpMyAdmin MySQL/MariaDB schema (0001..0016)
+│       └── karnatik_organics_sqlite.sql   # SQLite schema for local testing
+└── frontend/                      # Editable React + TypeScript source (build locally into deploy/hostycare/public_html/)
+```
 │   │   │       ├── cart.py        # Cart CRUD + server-side pricing
 │   │   │       ├── orders.py      # Checkout transaction, stock holds, coupons, GPS/PIN verify, 24h cancel lock
 │   │   │       ├── account.py     # Profile, addresses, wishlist, payment preferences, notifications, buy-again
